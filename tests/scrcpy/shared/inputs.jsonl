@@ -1,0 +1,9 @@
+{"type":"touch","action":"down","pointerId":-2,"x":120,"y":300,"videoWidth":800,"videoHeight":1336}
+{"type":"touch","action":"move","pointerId":100,"x":121,"y":301,"videoWidth":800,"videoHeight":1336}
+{"type":"touch","action":"up","pointerId":1003,"x":0,"y":1335,"videoWidth":800,"videoHeight":1336}
+{"type":"scroll","x":5,"y":6,"videoWidth":800,"videoHeight":1336,"dx":-0.5,"dy":16,"buttons":0}
+{"type":"key","action":"down","keycode":29,"repeat":0,"meta":4096}
+{"type":"key","action":"up","keycode":29,"repeat":0,"meta":0}
+{"type":"text","text":"é안 \"q\""}
+{"type":"backOrScreenOn","action":"down"}
+{"type":"backOrScreenOn","action":"up"}

@@ -218,7 +218,19 @@ iv_add_test(iv_scrcpy_mirror_tests
   SOURCES
     scrcpy/mirror/MirrorHubUpdateTest.cpp
     scrcpy/mirror/MirrorServiceTest.cpp
+    scrcpy/mirror/MirrorSwitchTest.cpp
   DEPS iv_scrcpy_mirror)
+
+# The shared mirror of the page, with a fake host and the fake browser of the
+# video tests. The samples of the inputs are for each kind of shared mirror.
+if(EMSCRIPTEN)
+  iv_add_test(iv_scrcpy_web_tests
+    SOURCES scrcpy/web/BrowserSharedMirrorTest.cpp
+    DEPS iv_scrcpy_web)
+  iv_add_test_js_library(iv_scrcpy_web_tests FakeVideo.js)
+  target_compile_definitions(iv_scrcpy_web_tests PRIVATE
+    IV_SAMPLE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/scrcpy/shared/inputs.jsonl")
+endif()
 
 iv_add_test(iv_adb_device_jobs_tests
   SOURCES
@@ -600,6 +612,7 @@ if(IV_BUILD_UI)
     SOURCES
       integrated/common/AutoStartTest.cpp
       integrated/common/FeatureLinksTest.cpp
+      integrated/common/MirrorSourceChoiceTest.cpp
       integrated/common/PanelOverlayTest.cpp
       integrated/common/PluginTempFilesTest.cpp
       integrated/common/RailButtonsTest.cpp

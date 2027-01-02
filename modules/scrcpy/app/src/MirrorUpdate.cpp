@@ -313,6 +313,8 @@ Step fromMirror(MirrorState i_state, const MirrorEvent& i_event) {
     if (MirrorUpdate::isActive(i_state) && !isRunning(i_state)) {
       if (phase->step == MIRROR_STEP_PUSHING) {
         i_state.phase = MirrorPushing{};
+      } else if (phase->step == MIRROR_STEP_JOINING) {
+        i_state.phase = MirrorJoining{};
       } else {
         i_state.phase = MirrorStarting{};
       }
@@ -453,6 +455,7 @@ mvu::Step<MirrorState, MirrorCmd> MirrorUpdate::apply(State i_state,
 bool MirrorUpdate::isActive(const State& i_state) {
   return std::holds_alternative<MirrorPushing>(i_state.phase) ||
          std::holds_alternative<MirrorStarting>(i_state.phase) ||
+         std::holds_alternative<MirrorJoining>(i_state.phase) ||
          std::holds_alternative<MirrorRunning>(i_state.phase);
 }
 

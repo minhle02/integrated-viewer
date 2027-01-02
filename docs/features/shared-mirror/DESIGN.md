@@ -1,6 +1,6 @@
 # Shared mirror: design
 
-This document describes how the design meets [INTENT.md](INTENT.md). The words built-in mirror, shared mirror, mirror source, backend, link, media track and data channel have the meanings that INTENT.md gives.
+This document describes how the design meets [INTENT.md](INTENT.md). The app's side on the web is built. The host of the example site and the desktop side are not built yet. The words built-in mirror, shared mirror, mirror source, backend, link, media track and data channel have the meanings that INTENT.md gives.
 
 ## 1. Summary
 
@@ -40,12 +40,14 @@ The app reaches a mirror only through the interface [`Mirror`](../../../modules/
 
 ## 2. Interface on the web
 
-`host.js` sets `window.ivMirrorHost` while the module loads, as it does for `window.ivAdbHost`. The viewer reads it one time, at the start.
+`host.js` sets `window.ivMirrorHost` while the module loads, as it does for `window.ivAdbHost`. The viewer reads `title` and `isDefault` one time, at the start. The contract is in [IvMirrorHost.ts](../../../apps/web-common/server/src/IvMirrorHost.ts).
 
 ```ts
 export interface IvMirrorHost {
-  /** The choice on the Settings page. */
-  title: string;
+  /** The choice on the Settings page. "Shared mirror" if there is none. */
+  title?: string;
+  /** True: used until the user picks another source. */
+  isDefault?: boolean;
   /** The displays of a device. Rejects with the reason, for people. */
   displays(serial: string, options: {signal: AbortSignal}): Promise<IvDisplay[]>;
   /** Joins the mirror of a display. Returns at once. The news goes to events. */
@@ -83,8 +85,6 @@ export interface IvMirrorEvents {
 export interface IvMirror {
   /** One input of the user. Never waits. */
   send(input: IvInput): void;
-  /** Asks for a new key frame. Only needed with packet. */
-  requestKeyFrame(): void;
   /** Leaves the mirror. No event comes after it. */
   close(): void;
 }
@@ -103,14 +103,16 @@ export type IvInput =
 
 - No event comes before `open` returns.
 - A host gives `track` or `packet` for one mirror, not both.
+- The built-in screen does not have to be first in the displays. The viewer puts it there.
 - `displays` must settle in 10 s, and `started` must come in 15 s. After that, the viewer gives up, and it aborts the signal or calls `close`.
 - The app can have two mirrors at the same time, each with its own display. So the host needs two media tracks. To add a track later needs a new offer. It is simpler to offer two video transceivers when the link starts.
+- After `stopped`, the viewer does not call `close`.
 - `pointerId` is −2 for the mouse, 100 to 102 for a three-finger swipe, and 1000 or more for plugins.
 - If the link is lost, the host calls `stopped` with the reason. The mirror does not continue on a new link. The user starts it again.
 
 ### 2.2 WebSocket
 
-A site that has no WebRTC can send the packets through a WebSocket and call `packet`. `BrowserVideo` then decodes them, as it does for the built-in mirror.
+A site that has no WebRTC can send the packets through a WebSocket and call `packet`. `BrowserVideo` then decodes them, as it does for the built-in mirror. It reads the codec from the SPS of a key frame. It never drops a packet, so it never asks for a key frame.
 
 **We strongly discourage this.** See [why WebRTC](INTENT.md#1-why-webrtc). A late packet also holds all packets behind it, because a WebSocket keeps the order.
 
@@ -226,25 +228,27 @@ sequenceDiagram
 
 | Part | Change |
 |---|---|
-| `MirrorSwitch`, in `modules/scrcpy` | New. A `Mirror` that holds the built-in and the shared one. `start` and `listDisplays` go to the selected one. `stop` and `send` go to the one that runs. `drain` joins the events of both |
-| `BrowserSharedMirror`, web | New. A `Mirror` over `window.ivMirrorHost`, with a JavaScript library of its own |
+| `MirrorSwitch`, in `modules/scrcpy/mirror` | A `Mirror` over the built-in and the shared one. `start` and `listDisplays` go to the selected one. `stop` and `send` go to the one that runs. `drain` joins the events of both |
+| `BrowserSharedMirror`, in `modules/scrcpy/web` | A `Mirror` over `window.ivMirrorHost`, with a JavaScript library of its own |
+| `MirrorSourceChoice`, in `apps/integrated-common` | What the user picked, the default of the site, and the option of the settings page |
+| `MirrorUpdate` | One more phase, `MirrorJoining`, in place of the steps that start a server |
 | `BrowserVideo`, web | Can show a media track. See section 5.2 |
-| `SharedMirrorUpdate`, desktop | New. A feature on the device loop, which handles the messages of section 3.2. Its `Mirror` is `SharedMirror` |
-| `DecodeQueue` | The queue of packets in front of the decoder, moved out of `MirrorHubUpdate` so that both mirrors use it. If more than 30 packets wait, it drops up to the last key frame, or asks for a new one |
-| `TunnelReactor` | Serves a helper for ADB, for mirrors, or for both. Now it knows only one helper, for ADB. It gets a new kind of channel for mirrors: the reactor adds and removes the length and the channel number, and the bytes of such a channel are whole messages |
-| `modules/plugin/helper`, `modules/io` | An effect that gives a helper to the mirrors, as `ServeAdb` does for ADB. The hub counts the sources that use a helper |
-| `modules/plugin/lua`, `modules/plugin/host` | `plugin.registerMirrorSource`. Keeps the sources, runs `connect`, and takes the helper that it returns |
+| `SharedMirrorUpdate`, desktop | Not built. A feature on the device loop, which handles the messages of section 3.2. Its `Mirror` is `SharedMirror` |
+| `DecodeQueue`, desktop | Not built. The queue of packets in front of the decoder, moved out of `MirrorHubUpdate` so that both mirrors use it. If more than 30 packets wait, it drops up to the last key frame, or asks for a new one |
+| `TunnelReactor` | Not built. Serves a helper for ADB, for mirrors, or for both. Now it knows only one helper, for ADB. It gets a new kind of channel for mirrors: the reactor adds and removes the length and the channel number, and the bytes of such a channel are whole messages |
+| `modules/plugin/helper`, `modules/io` | Not built. An effect that gives a helper to the mirrors, as `ServeAdb` does for ADB. The hub counts the sources that use a helper |
+| `modules/plugin/lua`, `modules/plugin/host` | Not built. `plugin.registerMirrorSource`. Keeps the sources, runs `connect`, and takes the helper that it returns |
 | Settings page | The option **Mirror source**. The web gets the part **Connection** if the page has `window.ivMirrorHost` |
-| Settings storage | Section `connection`, key `mirror`: `built-in`, `site` on the web, or `plugin/id` on desktop |
-| Bar of the mirror | The text of the link, if there is one |
+| Settings storage | Section `connection`, key `mirror`: `built-in`, `site` on the web, or `plugin/id` on desktop. No key: the user picked none, so the default counts. A pick of the default is kept too, because a site can change its default |
+| Bar of the mirror | Not built. The text of the link, if there is one. Until then, the viewer ignores `link` |
 
 - On desktop, each of the two mirrors has its own `OpenH264Sink` on the same `PictureSlot`. So no decoder passes from one to the other.
-- When the source changes, `MirrorSwitch` stops the mirror that runs, and its `Stopped` comes before the first event of the new one.
+- When the source changes, the window stops both mirrors and asks for the displays again. A mirror that runs stays with the source that it started on, so its stop goes there.
 - If nothing offers the selected source, a start fails with "The mirror source is missing."
 
 ### 5.2 The picture on the web
 
-`BrowserVideo.js` has one `<canvas>` for each mirror, over the canvas of Dear ImGui. It gets a `<video>` beside it, and shows one of the two.
+`BrowserVideo.js` has one `<canvas>` for each mirror, over the canvas of Dear ImGui. For a shared mirror it also has a `<video>`, and it shows one of the two. The `<video>` needs no `VideoDecoder` in the browser.
 
 - The `<video>` is `muted`, `autoplay` and `playsinline`, and it has `pointer-events: none`. So the browser starts it without a click, and the mouse goes to Dear ImGui.
 - `place`, `hide` and the holes of `clip-path` apply to the element that shows. `WebScreen` and the overlay of the plugins do not change.
@@ -311,7 +315,6 @@ On the same link, video at 20 Mbit/s over a data channel fell to between 14 and 
 - **A browser on a slow link, or one that loses packets,** is not measured.
 - **The library of the desktop helper.** `aiortc` needs a larger buffer for large key frames. Another library can be better.
 - **One UDP port.** The backend of the v3 remote client permits one viewer with a fixed port.
-- **The default.** **Built-in scrcpy** is the default, so each new user of a site starts their own scrcpy until they change the option. A site may need a way to make its shared mirror the default.
 
 ## 9. Tests
 

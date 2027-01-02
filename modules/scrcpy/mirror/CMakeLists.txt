@@ -9,6 +9,7 @@ iv_add_module(iv_scrcpy_mirror
     src/MirrorHub.cpp
     src/MirrorHubUpdate.cpp
     src/MirrorService.cpp
+    src/MirrorSwitch.cpp
   DEPS iv_scrcpy_api iv_scrcpy_core iv_adb iv_io iv_ports)
 # Its private headers, for the sources in its folder.
 target_include_directories(iv_scrcpy_mirror PRIVATE src)

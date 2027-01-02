@@ -34,7 +34,9 @@ WebRTC is direct only if the network lets UDP pass between the viewer and the ba
 ### 2.1 The choice
 
 - The **Settings** page has an option **Mirror source**, in the part **Connection**.
-- Its choices are **Built-in scrcpy**, which is the default, and each shared mirror that the site (web) or a plugin (desktop) offers, by its title.
+- Its choices are **Built-in scrcpy**, and each shared mirror that the site (web) or a plugin (desktop) offers, by its title.
+- **Built-in scrcpy** is the default. A site can make its shared mirror the default, so that a new user does not start one more scrcpy on the device. The choice of the user always wins.
+- The option shows only if there is a shared mirror to choose.
 - It does not depend on the option **ADB source**. The user can pick each one alone.
 - A saved choice that nothing offers now stays in the list, marked as missing.
 - Only the user changes it. The choice applies to all mirrors of the window, and the app keeps it between runs.
@@ -50,6 +52,7 @@ WebRTC is direct only if the network lets UDP pass between the viewer and the ba
 ### 2.3 When it fails
 
 - The mirror shows the reason.
+- A mirror that does not start in 15 s fails.
 - The app never changes to the built-in mirror by itself. That could start the many scrcpy servers that this feature prevents.
 
 ### 2.4 The state of the link

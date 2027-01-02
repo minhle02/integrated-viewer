@@ -278,6 +278,8 @@ TEST_CASE(
   rig.frames(2U);
   rig.state.phase = MirrorStarting{};
   rig.frames(2U);
+  rig.state.phase = MirrorJoining{};
+  rig.frames(2U);
   CHECK(rig.screen.drawn == 0U);
 
   rig.state = running();

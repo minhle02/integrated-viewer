@@ -24,6 +24,7 @@
 #include "BundledFonts.h"
 #include "ConfigSettingsParts.h"
 #include "ConfigWindow.h"
+#include "ConnectionPart.h"
 #include "FetchAssetSource.h"
 #include "ForkStart.h"
 #include "HandOver.h"
@@ -34,6 +35,7 @@
 #include "LogcatPart.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
+#include "MirrorSourceChoice.h"
 #include "PluginTempFiles.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
@@ -106,6 +108,7 @@
 #include "iv/ports/DeviceService.h"
 #include "iv/ports/FileRefs.h"
 #include "iv/scrcpy/app/MirrorUpdate.h"
+#include "iv/scrcpy/web/BrowserSharedMirror.h"
 #include "iv/settingspage/app/SettingsPageUpdate.h"
 #include "iv/settingspage/ui/SettingsPageView.h"
 #include "iv/terminal/app/QuickSettings.h"
@@ -420,12 +423,15 @@ class WebApp {
                    // open what the address of the page names.
                    .arguments = m_ticket ? "" : "/plugin-args"},
                   &m_store, std::make_unique<web::FetchAssetSource>()),
+        // Before the mirrors, which ask it at each start.
+        m_mirrorSource(&m_store, siteMirror(), [this] { leaveMirrors(); }),
         // The two mirrors, each with a card of each plugin. Each panel keeps
         // its own choice. The second takes no display by itself:
         // SecondDisplay gives it one.
         m_first(m_hub, *m_devices, *m_window, scrcpy::MirrorState{},
                 VIEWER_WINDOW,
-                MirrorPanel{.host = &m_plugins.host(), .settings = &m_store}),
+                MirrorPanel{.host = &m_plugins.host(), .settings = &m_store},
+                m_mirrorSource),
         m_second(m_hub, *m_devices, *m_window,
                  scrcpy::MirrorState{.displayId = std::nullopt,
                                      .takesBuiltIn = false},
@@ -433,7 +439,8 @@ class WebApp {
                  MirrorPanel{.host = &m_plugins.host(),
                              .slot = plugin::MIRROR_SLOT_SECOND,
                              .settings = &m_store,
-                             .section = plugin::PanelSettings::SECOND_SECTION}),
+                             .section = plugin::PanelSettings::SECOND_SECTION},
+                 m_mirrorSource),
         // The terminal.
         m_feed(FEED_LIMIT),
         m_shell(m_loop->router(), m_feed, m_window->waker()),
@@ -555,7 +562,7 @@ class WebApp {
     m_plugins.host().setWorkerHelpers(&m_workers);
     m_logcatEffects.setSources(m_logSources);
     m_look.fonts = i_fonts;
-    if (!m_first.hasVideo()) {
+    if (!WebMirror::hasDecoder()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
     }
     // The captures, saved as a download.
@@ -606,21 +613,30 @@ class WebApp {
                                 m_logcatRuntime.dispatcher());
     };
     // The Appearance part of the settings page is the theme of the menu bar.
-    m_plugins.setAppParts(
-        {apps::AppearancePart::make([this] { return m_bar.state().theme; },
-                                    [this](std::optional<std::string> i_name) {
-                                      m_bar.dispatch(menubar::ThemePicked{
-                                          std::move(i_name)});
-                                    }),
-         apps::LogcatPart::make(
-             std::array{logcat::LOG_VIEW_KIND_PAGE,
-                        logcat::LOG_VIEW_KIND_WIDGET},
-             [this]() -> const logcat::AppState& {
-               return m_logcatRuntime.state();
-             },
-             [this](logcat::AppMsg i_msg) {
-               m_logcatRuntime.dispatch(std::move(i_msg));
-             })});
+    std::vector<options::OptionPart> parts{
+        apps::AppearancePart::make(
+            [this] { return m_bar.state().theme; },
+            [this](std::optional<std::string> i_name) {
+              m_bar.dispatch(menubar::ThemePicked{std::move(i_name)});
+            }),
+        apps::LogcatPart::make(
+            std::array{logcat::LOG_VIEW_KIND_PAGE,
+                       logcat::LOG_VIEW_KIND_WIDGET},
+            [this]() -> const logcat::AppState& {
+              return m_logcatRuntime.state();
+            },
+            [this](logcat::AppMsg i_msg) {
+              m_logcatRuntime.dispatch(std::move(i_msg));
+            })};
+    if (m_mirrorSource.isOffered()) {
+      options::OptionPart connection{
+          .id = std::string(apps::ConnectionPart::ID),
+          .title = "Connection",
+          .entries = {}};
+      connection.entries.push_back(m_mirrorSource.entry());
+      parts.push_back(std::move(connection));
+    }
+    m_plugins.setAppParts(std::move(parts));
     m_pages.settings = [this] {
       const std::vector<settingspage::PluginRow> rows = m_plugins.pluginRows();
       if (const auto request = settingspage::SettingsPageView::draw(
@@ -677,6 +693,25 @@ class WebApp {
     return std::make_unique<NoDevices>();
   }
 
+  // The shared mirror of the page, which host.js set before this.
+  static std::optional<apps::SiteMirror> siteMirror() {
+    auto offer = scrcpy::BrowserSharedMirror::offer();
+    if (!offer) {
+      return std::nullopt;
+    }
+    return apps::SiteMirror{.title = std::move(offer->title),
+                            .isDefault = offer->isDefault};
+  }
+
+  // The mirrors get another source: what runs stops, and the displays are
+  // those that the new source gives.
+  void leaveMirrors() {
+    for (WebMirror* const mirror : {&m_first, &m_second}) {
+      mirror->runtime().dispatch(scrcpy::StopPressed{});
+      mirror->runtime().dispatch(scrcpy::DisplaysAsked{});
+    }
+  }
+
   // The ticket of the tab that opened this one, if one did.
   static std::optional<logcat::ForkTicket> browserTicket() {
     const auto text = platform::BrowserWindow::takeFragment(FORK_KEY);
@@ -729,6 +764,7 @@ class WebApp {
   // Before the mirrors, which give it their channels. The menu bar, whose
   // device it reaches, is made later: the plugins call it from the first frame.
   apps::WindowPlugins m_plugins;
+  apps::MirrorSourceChoice m_mirrorSource;
   // The first video is made first, so it is iv-video-1.
   WebMirror m_first;
   WebMirror m_second;

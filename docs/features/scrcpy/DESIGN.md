@@ -457,7 +457,7 @@ This section gives the modules, their interfaces and their rules.
 | `iv_ui_window` | Adds `YuvTexture` | SDL3, Dear ImGui |
 | `iv_scrcpy_core` | `ServerArgs`, `StreamIntro`, `PacketReader`, `ConfigJoiner`, `SpsReader`, `ServerLog`, `ControlMessage`, `ControlCodec`, `DisplayList`, `Letterbox`, `FingerLine` | `iv_base` |
 | `iv_scrcpy_api` | `Mirror`, `MirrorRequest`, `MirrorEvent`. Header only | `iv_scrcpy_core` |
-| `iv_scrcpy_mirror` | `MirrorHub`, `MirrorHubUpdate`, `MirrorService`, `MirrorTimes` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_adb`, `iv_io`, `iv_ports` |
+| `iv_scrcpy_mirror` | `MirrorHub`, `MirrorHubUpdate`, `MirrorService`, `MirrorTimes`, and `MirrorSwitch` for the [shared mirror](../shared-mirror/DESIGN.md) | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_adb`, `iv_io`, `iv_ports` |
 | `iv_scrcpy_app` | `MirrorUpdate`, `MirrorEffects`, `MirrorSource` | `iv_scrcpy_api`, `iv_scrcpy_core`, `iv_mvu`, `iv_ports` |
 | `iv_scrcpy_ui` | `ScrcpyWidgetView`, `Screen`, `KeyMap` | `iv_scrcpy_app`, `iv_ui_kit`, Dear ImGui |
 | `apps/integrated-common` | `PanelOverlay`, the plugins' window over the picture | `iv_scrcpy_app`, `iv_scrcpy_ui`, `iv_plugin_host`, `iv_plugin_ui`, `iv_kvstorage`, `iv_mvu` |

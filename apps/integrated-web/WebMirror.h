@@ -3,10 +3,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 
 #include "BrowserOverlayPainter.h"
+#include "MirrorSourceChoice.h"
 #include "PanelOverlay.h"
 #include "WebScreen.h"
 #include "iv/kvstorage/Store.h"
@@ -22,7 +24,9 @@
 #include "iv/scrcpy/app/MirrorUpdate.h"
 #include "iv/scrcpy/mirror/MirrorHub.h"
 #include "iv/scrcpy/mirror/MirrorService.h"
+#include "iv/scrcpy/mirror/MirrorSwitch.h"
 #include "iv/scrcpy/ui/ScrcpyWidgetView.h"
+#include "iv/scrcpy/web/BrowserSharedMirror.h"
 #include "iv/ui/Window.h"
 
 namespace iv::integrated {
@@ -42,20 +46,23 @@ struct MirrorPanel {
 // and go in the reverse of it.
 class WebMirror {
  public:
-  // The hub, the devices, the window and the plugins' host must outlive this
-  // object. It gives its scrcpyChannel to the host while it lives. A browser
-  // with no decoder gives no video: a start then fails. i_viewerWindow is the
+  // The hub, the devices, the window, the choice of the source and the plugins'
+  // host must outlive this object. It gives its scrcpyChannel to the host while
+  // it lives. In a browser with no decoder, a start of the built-in mirror
+  // fails. A shared mirror can still show a media track. i_viewerWindow is the
   // window of Dear ImGui that holds the picture. Make this object before the
   // loop starts, and end it after the loop stops.
   WebMirror(scrcpy::MirrorHub& o_hub, ports::DeviceService& o_devices,
             ui::Window& o_window, scrcpy::MirrorState i_start,
-            const char* const i_viewerWindow, MirrorPanel i_panel)
-      : m_video(platform::BrowserVideo::isOffered()
-                    ? std::make_unique<platform::BrowserVideo>()
-                    : nullptr),
-        m_service(o_hub, m_video.get(), o_window.waker()),
-        m_effects(m_service, o_devices),
-        m_source(m_service, o_devices, o_window.waker()),
+            const char* const i_viewerWindow, MirrorPanel i_panel,
+            const apps::MirrorSourceChoice& i_mirrorSource)
+      : m_service(o_hub, hasDecoder() ? &m_video : nullptr, o_window.waker()),
+        m_mirror(
+            m_service, makeShared(m_shared, m_video, o_window),
+            [&i_mirrorSource] { return i_mirrorSource.usesSite(); },
+            o_window.waker()),
+        m_effects(m_mirror, o_devices),
+        m_source(m_mirror, o_devices, o_window.waker()),
         m_runtime(scrcpy::PanelOverlay::startState(
                       i_panel.settings, i_panel.section, std::move(i_start)),
                   m_effects, {m_source}, o_window.waker()),
@@ -63,7 +70,7 @@ class WebMirror {
                   [this]() -> const scrcpy::MirrorState& {
                     return m_runtime.state();
                   }),
-        m_screen(m_video.get(), i_viewerWindow),
+        m_screen(&m_video, i_viewerWindow),
         m_overlay(makeOverlay(i_panel, o_window)),
         m_view(m_screen, &m_overlay),
         m_host(*i_panel.host),
@@ -78,12 +85,23 @@ class WebMirror {
   WebMirror(WebMirror&&) = delete;
   WebMirror& operator=(WebMirror&&) = delete;
 
-  bool hasVideo() const { return m_video != nullptr; }
+  // Whether the browser can decode the video of the built-in mirror.
+  static bool hasDecoder() { return platform::BrowserVideo::isOffered(); }
   mvu::Runtime<scrcpy::MirrorUpdate>& runtime() { return m_runtime; }
   scrcpy::ScrcpyWidgetView& view() { return m_view; }
   scrcpy::WebScreen& screen() { return m_screen; }
 
  private:
+  // The shared mirror in its place, or null if the site offers none.
+  static scrcpy::Mirror* makeShared(
+      std::optional<scrcpy::BrowserSharedMirror>& o_shared,
+      platform::BrowserVideo& o_video, ui::Window& o_window) {
+    if (!scrcpy::BrowserSharedMirror::offer()) {
+      return nullptr;
+    }
+    return &o_shared.emplace(o_video, o_window.waker());
+  }
+
   scrcpy::PanelOverlay makeOverlay(const MirrorPanel& i_panel,
                                    ui::Window& o_window) {
     return scrcpy::PanelOverlay(
@@ -92,11 +110,13 @@ class WebMirror {
           o_window.redrawWithin(i_milliseconds);
         },
         // Dear ImGui draws under the video's canvas.
-        std::make_unique<scrcpy::BrowserOverlayPainter>(m_video.get()));
+        std::make_unique<scrcpy::BrowserOverlayPainter>(&m_video));
   }
 
-  std::unique_ptr<platform::BrowserVideo> m_video;  // the mirror feeds it
+  platform::BrowserVideo m_video;  // the mirrors feed it
   scrcpy::MirrorService m_service;
+  std::optional<scrcpy::BrowserSharedMirror> m_shared;
+  scrcpy::MirrorSwitch m_mirror;  // the one of the two that the user wants
   scrcpy::MirrorEffects m_effects;
   scrcpy::MirrorSource m_source;
   mvu::Runtime<scrcpy::MirrorUpdate> m_runtime;

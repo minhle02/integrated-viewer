@@ -23,6 +23,7 @@ target_link_libraries(iv_integrated_web PRIVATE
   iv_platform
   iv_scrcpy_mirror
   iv_scrcpy_ui
+  iv_scrcpy_web
   iv_terminal_session
   iv_terminal_ui
   iv_ui_window
