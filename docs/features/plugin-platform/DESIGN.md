@@ -56,6 +56,8 @@ The host moves from each mirror to the window. A plugin registers what it gives 
 | How does a plugin name fit kvstorage? | A plugin name has lowercase letters, digits and `-` only | Its options are in the section `plugins.options.<name>`, and section names are lowercase |
 | What changed from API 2 in the names? | `overlay` is `firstMirrorWindowsOverlay`, and the second mirror has `secondMirrorWindowsOverlay`. The plugin's options are `options`, not settings | The names say their targets. "Setting" is any value that kvstorage keeps; an option is one that the user sees |
 | Which components go where, for now? | A page takes the flow kinds: `Text`, `Button`, `ToggleButton`, `Checkbox`, `Switch`, `Slider`, `TextField`, `Dropdown`, `SegmentedControl`, `ListRow`, `Progress`, `Divider`, `Spacer`, `Column`, `Row`, `Section`, `Tabs`. A card keeps `IconButton`, `RotaryControl`, `GridLayout`, `Custom` and `Slider`, and the panel's own painter. A wrong kind is an error that says so | The panel's painter has its own press model for keys, knobs and areas, which works and was checked by hand. Cards move to `ComponentPainter` later |
+| How does a site tell a plugin what to open? | `window.ivPluginArgs`, by the name of the plugin, and `plugin.args` in Lua | The name also reaches a plugin that ships with the app, which has no URL in `window.ivPlugins`. An option does not fit: the app keeps it, and two tabs share it |
+| Why does Lua not get the address of the page? | The site picks the values in `host.js` | A plugin then does not depend on the addresses of one site, and never sees a value that the site did not pass on. Desktop has no address |
 | What stays of `panel.add`? | Nothing. `plugin.registerMirrorPluginCard` replaces it | One way. The plugins that ship with the app move with it |
 | How are the register calls named? | `register` and the exact target: `registerRailPage` puts a page on the rail, `registerMirrorPluginCard` puts a card in the extension panel of the mirror | A name that says where the thing shows. Later targets, such as a card in the logcat side panel, get their own name |
 
@@ -103,7 +105,7 @@ A plugin's code runs in one of three places:
 | `task.spawn` | yes: the task starts after the load | yes | yes |
 | Calls that wait: `task.sleep`, `adbDeviceChannel.exec`, `.spawn`, `.openTunnel`, `.push`, `helper.spawnProcess`, `helper.spawnWorker`, `tempFiles.*`, `dialog.*`, reads | no | yes | no |
 | `scrcpyChannel.key`, `.touch`, `.text`, `adbDeviceChannel.shell` | no | yes | yes |
-| `system.openUrl` | no | yes | no |
+| `system.openUrl`, `plugin.showRailPage` | no | yes | no |
 | `require`, `print`, `system.platform` | yes | yes | yes |
 
 A call in the wrong place is an error, with the file and the line.
@@ -120,6 +122,7 @@ A call in the wrong place is an error, with the file and the line.
 ```lua
 plugin.name   -- "recorder": the name of the manifest
 plugin.title  -- "Issue recorder": the title, or the name
+plugin.args   -- { ticket = "T-1" }: what the site gave, or an empty table
 
 plugin.registerOption{
   key = "bitrate",           -- letters, digits, "-", "_"; unique in the plugin
@@ -146,12 +149,42 @@ plugin.registerRailPage{
 plugin.registerMirrorPluginCard{
   build = function(card, scrcpyChannel) end,  -- a task, once for each mirror's panel
 }
+
+plugin.showRailPage("apps")  -- shows that page; in a task
 ```
 
 - The options show on the settings page in the order of their calls. The pages show on the rail in the order of their calls.
 - A plugin has at most one card. A second `registerMirrorPluginCard` is an error.
 - A `choice` option keeps its `value`. A plain string in `choices` is a value and its label.
 - A `default` that does not fit the type, the range or the choices is an error at load.
+
+- `plugin.showRailPage("tickets")` shows a rail page of the plugin, as a click on the rail does. It works in a task only. An id that the plugin did not register is an error.
+- The page shows in the next frame. If a plugin calls it more than one time in a frame, or also calls `source:open()`, the page of the last `showRailPage` shows.
+
+#### 2.4.1 `plugin.args`
+
+The site, in `host.js`:
+
+```js
+const ticket = new URLSearchParams(location.search).get('ticket');
+if (ticket) window.ivPluginArgs = {'remote-logs': {ticket}};
+```
+
+The plugin:
+
+```lua
+plugin.onStart(function()
+  local ticket = plugin.args.ticket
+  if ticket and not readOnServer(ticket) then  -- of the plugin
+    plugin.showRailPage("tickets")             -- the page has the reason
+  end
+end)
+```
+
+- Each value is a string. A name that the site did not give is `nil`.
+- The table is there at load, in tasks and in frames. To write to it is an error.
+- **Reload**, and the switch of the plugin, give the same arguments again. So `onStart` opens the ticket again, because the reload removed its source.
+- On desktop, and in a tab that **New window** opened, the table is empty.
 
 ### 2.5 `options`
 
@@ -1087,6 +1120,76 @@ The process channel of the reactor gets four changes:
 
 `sdk/lua/types/iv-plugin.lua` describes the one API. `scripts/generate_plugin_types.py` still makes the names of keys and icons.
 
+### 4.12 A page that a plugin shows
+
+```mermaid
+sequenceDiagram
+  participant L as LuaPlugin
+  participant H as PluginHost
+  participant W as WindowPlugins
+  participant S as Shell of the window
+  L->>L: plugin.showRailPage(id), in a task
+  Note over H,S: after the tick of the plugins, in the same frame
+  S->>W: takeWantedPage()
+  W->>H: the page that a plugin wants, once
+  W-->>S: PluginPageRef, or none
+  S->>S: PluginPagePicked, as a click on the rail
+```
+
+- The shell already has the message `PluginPagePicked`. So the update of the shell does not change, and the page builds and gets `onShow` as it does after a click.
+- The shell sends `PluginPagesChanged` first. So a page of a plugin that loaded in this frame is in its list.
+- The three places that run a shell ask for the page: `LogcatShell`, and the `Main` of the integrated app on desktop and on the web.
+- A stop or a reload of the plugin drops a page that it wanted.
+
+### 4.13 Plugins from other places
+
+`IV_EXTRA_PLUGINS` of `cmake/BundledPlugins.cmake` now also adds its folders to `IV_LOGCAT_PLUGIN_FOLDERS`. So the logcat apps ship them too, on desktop and on the web. The list `IV_LOGCAT_APP_PLUGINS` still decides only for the plugins of `assets/plugins`.
+
+### 4.14 Arguments
+
+```mermaid
+sequenceDiagram
+  participant S as host.js
+  participant J as UserPlugins.js
+  participant F as File system of the page
+  participant W as WebApp, integrated Main
+  participant H as PluginHost
+  participant L as LuaPlugin
+  S->>S: window.ivPluginArgs
+  J->>J: check the names, the types and the sizes
+  J->>F: /plugin-args/remote-logs/ticket
+  W->>H: the folder /plugin-args, or none for a fork
+  H->>H: loadOne: PluginArguments::read(folder, name)
+  H->>L: load, with PluginPlace::arguments
+  L->>L: plugin.args
+```
+
+```cpp
+// The arguments that the page gave to a plugin: a file for each, in the folder
+// with the name of the plugin. The name of the file is the name of the
+// argument, and its content is the value.
+class PluginArguments {
+ public:
+  using Values = std::map<std::string, std::string>;
+  // None if the folder is empty or is not there.
+  static Values read(const std::filesystem::path& i_folder,
+                     std::string_view i_plugin);
+};
+```
+
+| Part | Change |
+|---|---|
+| `apps/web-common/UserPlugins.js` | Writes the files before `main`, next to the plugins, also if the site adds no plugin |
+| `modules/plugin/host` | `PluginArguments`. `PluginHost` gets the folder of the arguments, and reads it at each load of a plugin. An empty path: no arguments |
+| `modules/plugin/lua` | `PluginPlace::arguments`, and the read-only table `plugin.args` |
+| `WindowPlugins`, `WebApp`, `Main` of the integrated page | Pass the folder on. Both pages know before the load of the plugins if they are a fork |
+
+- Files need no parser and no new call between JavaScript and C++. The plugins of a site use the same path.
+- The name of a plugin follows the rule of the manifest. The name of an argument follows the rule of the key of an option: letters, digits, `-` and `_`.
+- A plugin can have 32 arguments, of 4096 bytes each.
+- `UserPlugins.js` skips an argument that breaks a rule or is not a string, and says so in the console. It does not change a number to text. The message has the name, and never the value.
+- The app does not know if a plugin exists for a name. A name with no plugin does nothing.
+
 ## 5. Tests
 
 This section lists what the tests check.
@@ -1105,4 +1208,6 @@ This section lists what the tests check.
 | Files | A pack and a folder of the same plugin give the same result; a pack with `..`, a full path, a drive or a link is refused; a pack with no top `plugin.toml`, or over the limits, is refused; the unpack runs again only when the pack changes; two packs of one name stay apart |
 | Helpers | The search order of `spawnProcess`; bytes with a test helper, and frames made in Lua with `string.pack`; `readExactly` across many pieces; error output goes to the log and never into the output; 16 MB stops the reads and no byte is lost; `kill` ends a script's child; a stop of the plugin ends its helpers |
 | Web | A Worker in bytes, and frames made in Lua; `console.error` to the log; a Worker that fails ends the channel (by-hand check in the browser) |
+| Arguments | `plugin.args` has the values of its own plugin only; an empty table with no folder; a write is an error; a reload and a switch give them again; a pack and a plugin of the app get them by name. `UserPlugins.js` in Node: a bad name, a number and a long value are skipped, and the message has no value |
+| A page that a plugin shows | The page shows after the call, builds once and gets `onShow`; the last call of a frame wins; an unknown id, and a call at load or in a frame, are errors; a reload drops it. A build with `IV_EXTRA_PLUGINS` ships the plugin with both apps |
 | The plugins that ship with the app | AAOS, Navigation and Pointer work on each mirror, with the one API |

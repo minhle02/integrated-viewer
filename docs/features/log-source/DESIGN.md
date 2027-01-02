@@ -423,6 +423,8 @@ The example plugin [remote-logs](../../../sdk/lua/examples/remote-logs/README.md
 
 The save link of the host works one time and has no `Range`, so it does not work with a tool that uses many connections.
 
+**A ticket from the site.** If `plugin.args.ticket` is there, `onStart` adds the earlier downloads, and then opens the ticket with **Read on server**. It puts the ticket in the text field, so that the user can also download it there. If the ticket does not open, the plugin shows its **Tickets** page, which has the reason.
+
 ## 6. Limits and risks
 
 - **Downloads after a wait.** A browser can block a download or a new tab that comes long after the click. This must be tested in each browser.
