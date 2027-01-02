@@ -288,7 +288,7 @@ The [guide for integrators](../../guides/how-to-integrate-web.md#6-a-shared-mirr
 
 Its package `webserver/shared_mirror` follows the rules above, with these limits:
 
-- It uses scrcpy 3.1, which is the version that the backend already has. So the built-in mirror and the shared mirror use different versions. The app does not see this.
+- It uses scrcpy 3.1, which is the version that the backend already has. On new versions of Android, this version does not notice a rotation, so the video keeps its old shape. We saw it on Android 17. Version 4.1, which the app uses, sends the new size after about 0.25 s.
 - Its screen recording still runs a scrcpy of its own.
 - With a fixed UDP port, it permits one viewer. The others get the WebSocket, and so no shared mirror.
 - It does not limit ADB yet.

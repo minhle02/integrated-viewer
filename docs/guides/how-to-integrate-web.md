@@ -303,6 +303,7 @@ Set `window.ivMirrorHost` while the module loads, as you do for `window.ivAdbHos
 | Rule | Why |
 |---|---|
 | Run one scrcpy for each pair of serial and display. Stop it after the last viewer leaves | This is the purpose |
+| Use scrcpy 4.1, as the viewer does | Version 3.1 does not notice a rotation on new versions of Android |
 | Send the H.264 of scrcpy as it is. Do not encode it again | It costs time and quality |
 | Put SPS and PPS in front of each key frame | A viewer can start at any key frame |
 | Give a new viewer the last key frame and all packets after it, or ask scrcpy for a new video | A still screen sends no packets. The viewer would show nothing |
