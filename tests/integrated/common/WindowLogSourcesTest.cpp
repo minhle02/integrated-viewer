@@ -568,9 +568,14 @@ TEST_CASE("WindowLogSources: an error of onSave fails the save only") {
 }
 
 TEST_CASE("WindowLogSources: the plugin hears that another log shows") {
-  Rig rig(R"(
+#if defined(_WIN32)
+  const std::string root = "C:/";
+#else
+  const std::string root = "/";
+#endif
+  Rig rig("local ROOT = '" + root + "'" + R"(
     local function add(name)
-      return logcat.addSource{ title = name, files = { "/" .. name },
+      return logcat.addSource{ title = name, files = { ROOT .. name },
         onClosed = function(why) say(name, why) end }
     end
     plugin.onStart(function()
@@ -580,9 +585,6 @@ TEST_CASE("WindowLogSources: the plugin hears that another log shows") {
       b:open()
     end)
   )");
-#if defined(_WIN32)
-  SKIP("the paths of this script are not full there");
-#endif
   rig.frame();
   CHECK(rig.device.calls.empty());
   rig.frame();
