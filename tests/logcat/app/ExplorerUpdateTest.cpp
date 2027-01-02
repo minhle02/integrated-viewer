@@ -755,7 +755,7 @@ TEST_CASE("Explorer: sources are roots after the one that stays") {
   const auto names = [&state] {
     std::vector<std::string> all;
     for (const ExplorerRow& row : ExplorerRows::of(state)) {
-      all.push_back(row.name.string());
+      all.push_back(row.name.generic_string());
     }
     return all;
   };

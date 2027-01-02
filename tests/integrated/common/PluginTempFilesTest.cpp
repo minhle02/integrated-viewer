@@ -14,6 +14,7 @@
 #include "InlineExecutor.h"
 #include "PluginTempFiles.h"
 #include "PluginTestSupport.h"
+#include "support/Required.h"
 
 namespace iv::apps {
 namespace {
@@ -113,9 +114,12 @@ TEST_CASE("PluginTempFiles lists the files of one plugin, oldest first") {
   const auto job = window.files.list("remote");
   REQUIRE(job->done);
   CHECK(job->error.empty());
-  CHECK(job->list ==
-        std::vector<std::string>{"base/temp-plugin/remote/9/a.log",
-                                 "base/temp-plugin/remote/100/a.log"});
+  // As paths: the text has the separators of the system.
+  const std::vector<std::string>& list = testsupport::Required::of(job->list);
+  CHECK(
+      std::vector<std::filesystem::path>(list.begin(), list.end()) ==
+      std::vector<std::filesystem::path>{"base/temp-plugin/remote/9/a.log",
+                                         "base/temp-plugin/remote/100/a.log"});
   CHECK(window.files.list("none")->list == std::vector<std::string>{});
   window.store.full = true;
   CHECK(window.files.list("remote")->error == "no room");

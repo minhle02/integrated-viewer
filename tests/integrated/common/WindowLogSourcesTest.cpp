@@ -467,7 +467,7 @@ TEST_CASE("WindowLogSources: a save ends with its source") {
 }
 
 TEST_CASE("WindowLogSources: the tree shows, opens and saves the sources") {
-  SaveRig rig("status:done(files[1]:match('[^/]+$'))");
+  SaveRig rig(R"(status:done(files[1]:match('[^/\\]+$')))");
   rig.frame();
   REQUIRE(rig.state.explorer.sources.size() == 1U);
   const logcat::SourceEntry& entry = rig.state.explorer.sources[0].entry;
