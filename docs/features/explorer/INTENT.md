@@ -30,6 +30,7 @@ This section lists the roots on each platform.
 |---|---|---|
 | A folder the user opened | yes | no |
 | **past-streaming-data**: the captures of earlier streams | yes | yes, if the page can stream |
+| A log source of a plugin, such as the logs of a ticket | yes | yes |
 
 - The past streaming data is on the machine that runs the app, or in the browser. It is not on the Android device. The app does not browse the device.
 - The fixed roots stay. The user can close the folders that the user opened.
@@ -61,7 +62,7 @@ This section tells how the user deletes captures and caches. A **cache** is data
 
 ## 4. Logs of a server
 
-The explorer does not show the logs of a server. A plugin shows them on a page of its own, and adds the log to the viewer. See [log source](../log-source/INTENT.md).
+The user picks the logs of a server on a page of a plugin. The plugin adds them as a log source, and the tree shows the source as a root. The user opens and saves its files there. **Delete** at the top is off for them, and a downloaded source has a **trash** button of its own. See [log source](../log-source/INTENT.md#31-a-source-in-the-tree).
 
 ## 5. Open questions
 

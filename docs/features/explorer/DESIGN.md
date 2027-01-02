@@ -162,7 +162,7 @@ classDiagram
 
 This section says what the tree lists, and when it lists it.
 
-- `ExplorerStarted` gives the volumes. Each volume that has a root shows that root first, in volume order. These roots are permanent. The folders that the user opens come after them. The user can close those folders.
+- `ExplorerStarted` gives the volumes. Each volume that has a root shows that root first, in volume order. These roots are permanent. The [log sources](../log-source/DESIGN.md#the-tree) of plugins come next. The folders that the user opens come after them. The user can close those folders.
 - The app lists a folder only when the user expands it. `Refreshed` lists it again.
 - `ListingDone` puts folders first. Then it sorts files by name as written, the same way the files feature sorts them. It keeps at most `EXPLORER_ENTRY_LIMIT` (2,000) entries. It counts the others in `hidden`. `ExplorerRows::of` shows the hidden entries as a row "n more".
 - `FolderTicked` ticks the files that `ExplorerRows::filesUnder` gives. Those are the listed files under the folder. They include files in its open subfolders. They do not include files in use.

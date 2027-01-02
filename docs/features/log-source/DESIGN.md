@@ -10,6 +10,7 @@ This document describes how the design meets [INTENT.md](INTENT.md). The words l
 | Link to a remote engine | None | A helper of a plugin |
 | Files that a plugin downloads | The viewer cannot open them | Temporary files, on desktop and on the web |
 | **Save** of such logs | Fixed code of the app | A function of the plugin |
+| The tree of the **Files** tab | Folders and captures | Also one root for each source |
 
 ### 1.1 Philosophy
 
@@ -31,6 +32,7 @@ All calls work in a task only.
 ```lua
 local path, reason = tempFiles.create("log01.log")  -- a new, unique place; no file yet
 tempFiles.remove(path)
+local paths, reason = tempFiles.list()              -- the files of this plugin that are there, oldest first
 ```
 
 - The plugin gives the path to its helper as an argument, or in a message. The helper writes the file.
@@ -39,6 +41,7 @@ tempFiles.remove(path)
 - The name that the user sees is the name that the plugin gave. Each file has a folder of its own.
 - The helper must close the file before the plugin adds it to a source.
 - The name must be good on each system: no folder, no character or name that Windows refuses, and at most 200 bytes. Else the reason is "bad name".
+- `list` also gives the files of earlier runs, and files that a helper still writes. The app does not know which files are complete. So the plugin keeps a note of each complete download in `storage`, and adds those again when it starts.
 - `remove` removes the folder of the file too. If a program or a Worker holds the file open, the reason is "in use". On macOS, an open file is removed, and its reader continues.
 - `saveAs` gives `nil` and "cancelled" if the user closes the dialog, and "busy" if another save is open.
 
@@ -49,24 +52,43 @@ local source, reason = logcat.addSource{
   title  = "AAOS-48213",
   files  = { path1, path2 },       -- local: paths. remote: names on the server
   engine = h,                      -- a helper: the remote engine. Not given: the local one
-  onSave = function(saveStatus) end,     -- not given: Save is off for this source
-  onClosed = function(reason) end, -- "replaced": the log no longer shows. "lost": the engine is gone
+  onSave = function(saveStatus, files) end,  -- not given: Save is off for this source
+  onClosed = function(reason) end,           -- "replaced", "lost" or "removed"
 }
-source:open()     -- shows the log, and changes the engine
+source:open()     -- shows the log of all files, and changes the engine
 source:remove()   -- closes the log if it shows, and ends the helper of engine
 ```
 
 - With `engine`, the app owns the input and output of the helper from then on, as with [`registerAdbSource`](../remote-adb/DESIGN.md#2-lua-api). A plugin that also talks to its server, such as for a sign-in, does this before, or with a second helper.
 - Without `engine`, each file is a temporary file of the plugin. On desktop, it can also be any full path.
 - `source:open()` also shows a page that has the log, if the page shown has not. So the user of a rail page of a plugin sees the log immediately.
+- The tree shows the source from `addSource` on, with `title` as its root. Each file shows as the last part of its path or name.
+- `onClosed` gets one of three reasons:
+
+| Reason | When | The source after it |
+|---|---|---|
+| "replaced" | The log no longer shows | Stays. The user or the plugin can open it again |
+| "lost" | The remote engine is gone | Is gone |
+| "removed" | The user removed it in the tree. It also comes if the log did not show | Is gone. The app deletes its temporary files itself, so that they go also if the plugin has an error |
+
+- `source:remove()` of the plugin itself does not call `onClosed`.
 - "replaced" comes when another log shows, and when the user closes this one. To change the order of its files, or to leave some out, is not a change of the log.
 - After "replaced", the helper continues. So `source:open()` can show the log again.
-- After "lost", `source:open()` gives `nil` and "lost". The plugin adds a new source.
+- After "lost" or "removed", `source:open()` gives `nil` and that reason. The plugin adds a new source.
 - When the plugin reloads or stops, its sources are removed.
 
 ### 2.3 Saves
 
-The app calls `onSave` when the user presses **Save**. The function is a task. The plugin decides what to do. `saveStatus` does not save. It only tells the app what to show in the status bar:
+The app calls `onSave` when the user presses **Save**, in the top bar or in the tree. The function is a task. The plugin decides what to do.
+
+`files` is a list with the paths or names to save, as `addSource` got them, in their order:
+
+| Button | `files` |
+|---|---|
+| **Save** in the top bar | The files of the log on screen |
+| **Save** in the tree | The ticked files. The log of the source does not have to show |
+
+A plugin that can save only the full log can ignore `files`. `saveStatus` does not save. It only tells the app what to show in the status bar:
 
 ```lua
 saveStatus:progress(0.4)      -- from 0 to 1, or nothing for "busy"
@@ -79,7 +101,7 @@ A task that ends with no report is `done`. An error in the task is `fail`, and t
 
 - `onSave` waits as each task does, so it does not block the window. The helper does the long work.
 - One save runs at a time. **Save** is off while `onSave` runs.
-- If the source is removed, or the plugin reloads or stops, the task ends, and the save shows as failed.
+- If the plugin removes the source, or the plugin reloads or stops, the task ends, and the save shows as failed. The tree has no **x** or **trash** for a source while it saves.
 - If the user opens another log, the save continues. It belongs to the source, not to the log on screen.
 
 These parts do the work that a helper cannot do:
@@ -118,9 +140,9 @@ for line in h:lines() do
   bar:setValue(tonumber(line))                   -- a ui.Progress
 end
 logcat.addSource{
-  title = ticket, files = { path },
-  onSave = function(saveStatus)
-    local name = tempFiles.saveAs({ path }, ticket .. ".log")
+  title = ticket, files = { path },                -- also at the next start, from a note in storage
+  onSave = function(saveStatus, files)
+    local name = tempFiles.saveAs(files, ticket .. ".log")
     if name then saveStatus:done(name) else saveStatus:cancel() end
   end,
 }:open()
@@ -129,8 +151,8 @@ logcat.addSource{
 local names = askServer("prepare", link)         -- of the plugin
 logcat.addSource{
   title = ticket, files = names, engine = start("engine", link),
-  onSave = function(saveStatus)
-    local ok, reason = system.openUrl(askServer("url", link))
+  onSave = function(saveStatus, files)
+    local ok, reason = system.openUrl(askServer("url", files))
     if ok then saveStatus:done(ticket .. ".log") else saveStatus:fail(reason) end
   end,
 }:open()
@@ -227,6 +249,28 @@ sequenceDiagram
   A-->>U: the status bar shows the state
 ```
 
+### 4.3 Open or save from the tree
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant X as ExplorerUpdate
+  participant A as AppUpdate
+  participant W as WindowLogSources
+  participant P as Lua plugin
+  P->>W: addSource
+  W->>A: SourcesChanged (each source: id, title, files, can save)
+  A->>X: the roots of the tree
+  U->>X: ticks log01, then Open or Save
+  X->>A: SourceOpenWanted or SourceSaveWanted (id, files)
+  A->>W: OpenSource or SaveSource (id, files)
+  alt Open
+    W->>A: SourceOpened (id, number, title, files, can save)
+  else Save
+    W->>P: onSave (saveStatus, files)
+  end
+```
+
 ## 5. Low-level design
 
 ### 5.1 Classes
@@ -321,11 +365,37 @@ drain():
 
 ### 5.3 The logcat app
 
-The app gets three small changes. None of them names a plugin:
+The app gets these changes. None of them names a plugin:
 
-- `SourceOpened{number, title, files, canSave}` opens files with no dialog, in the order that the plugin gave. The app keeps the source that shows, and the status line shows its title. `SourceClosed{number}` closes the log of that open, if it still shows. `WindowLogSources` compares the numbers to know that another log shows.
-- `SaveSource` is a command, and `SourceSaveChanged` is its answer. **Save** in the top bar is on for a source with `canSave`. `SaveWriting` gets a progress.
-- `VOLUME_ID_TEMP` is a new volume for temporary files. `RoutedFileSystem` sends it to `PluginTempFiles`. The Explorer does not show it.
+- `SourcesChanged{sources}` gives all sources each time one is added or goes away. `WindowLogSources` sends it in `poll()`, at most once in a frame.
+- `OpenSource{source, files}` is a command. `WindowLogSources` opens those files of the source at its next `poll()`, in the same way as `source:open()`.
+- `SourceOpened{source, number, title, files, canSave}` opens files with no dialog, in the order that the plugin gave. The app keeps the source that shows, and the status line shows its title. `SourceClosed{number}` closes the log of that open, if it still shows. `WindowLogSources` compares the numbers to know that another log shows.
+- `OpenSource`, `SaveSource` and `RemoveSource` go to the port `SourceActions`, which `WindowLogSources` implements. They take effect at its next `poll()`.
+- `SaveSource{source, files}` is a command, and `SourceSaveChanged` is its answer. It names the source, not the log on screen, so the tree can save a source that does not show. **Save** in the top bar is on for a source with `canSave`. `SaveWriting` gets a progress.
+- `VOLUME_ID_TEMP` is a new volume for temporary files. `RoutedFileSystem` sends it to `PluginTempFiles`. The tree does not show this volume. It shows the sources that use its files.
+
+#### The tree
+
+A source is not a volume: the explorer does not list it, and two servers can use the same file name. So the explorer keeps the sources apart from its folders:
+
+```cpp
+struct ExplorerSource {
+  uint64_t id = 0U;
+  std::string title;
+  std::vector<ports::FileRef> files;  // in the order of the plugin
+  bool canSave = false;
+  bool expanded = true;
+  std::set<size_t> ticked;  // places in files
+};
+```
+
+- `ExplorerState::sources` holds them in the order that they were added. `ExplorerRows::of` puts their rows after the permanent roots, and before the folders of the user.
+- `SourcesChanged` keeps the ticks and `expanded` of each source that stays.
+- `ExplorerRows::tickedSource` gives the one source that has ticks, if nothing else is ticked. **Open** and **Save** use it. **Save** also needs `canSave`.
+- **x** sends `RemoveSource{source}`. `WindowLogSources` removes the source, and the plugin gets "removed".
+- **trash** shows in place of **x** if all files are of `VOLUME_ID_TEMP`. It asks first, and then sends the same command. `WindowLogSources` deletes the files one frame later, when the app has closed the log. If a file is in use, the tree shows the reason, and the file goes after 3 days.
+- `TreeRow` gets an **open** button. Only the root of a source has it.
+- The files show no size, because the app does not know the size of a file on a server.
 
 ### 5.4 Temporary files
 
@@ -337,6 +407,7 @@ The app gets three small changes. None of them names a plugin:
 | Read by | The local engine, through the disk | The local engine, as a capture |
 | Removed | By the plugin, or after 3 days at a start | The same |
 
+- `FolderStore::files` gives the names of the files in a folder, for `tempFiles.list`.
 - `<number>` is the time when the file was made, in milliseconds since 1970. The removal after 3 days compares only this number.
 - On the web, `saveAs` gives one file to the browser as it is, with no copy. It joins more files into a file of `temp-save` first. So the plugin must not remove the file immediately after `saveAs`.
 - The app refuses a name with a folder in it, and a path that it did not give to this plugin.
@@ -346,7 +417,11 @@ The app gets three small changes. None of them names a plugin:
 
 There is one way to a remote engine: a plugin. A page that still sets `window.ivRemote` gets an error in the console.
 
-The example plugin [remote-logs](../../../sdk/lua/examples/remote-logs/README.md) shows both uses with the example host of the Python SDK, [host.py](../../../sdk/python/examples/host.py). For the download, its helper gets the URL of a save from the host, and fetches it. The save link of the host works one time and has no `Range`, so it does not work with a tool that uses many connections.
+The example plugin [remote-logs](../../../sdk/lua/examples/remote-logs/README.md) shows both uses with the example host of the Python SDK, [host.py](../../../sdk/python/examples/host.py). For the download, its helper gets the URL of a save from the host, and fetches it. The example keeps each ticket as its own source. If the user opens the same ticket again in the same way, the source that is there opens, with no new download. To download it again, the user deletes it first. Its `onSave` uses `files`, so **Save** of one ticked log downloads only that log from the server. For **Download**, it keeps each log of the ticket as its own temporary file, so the tree shows each log. When all logs of the ticket are complete, it keeps a note in `storage` under the number of the first file: the ticket, and the numbers of its files. At the start, it adds each note whose files are all in `tempFiles.list()`.
+
+`host.py` names the file in `Content-Disposition`: `log01.log` for one log, and `android-logs.log` for more. Without a name, the browser uses the random end of the link.
+
+The save link of the host works one time and has no `Range`, so it does not work with a tool that uses many connections.
 
 ## 6. Limits and risks
 
@@ -354,6 +429,7 @@ The example plugin [remote-logs](../../../sdk/lua/examples/remote-logs/README.md
 - **Space in OPFS.** The browser limits it. The Worker gets the error, and the plugin shows it.
 - **A lost WebSocket.** The Worker ends, and the source is lost. The plugin can add the source again, and the server opens it from its caches.
 - **Large messages.** A helper stream holds at most 16 MB that waits. A copy of many rows can be larger in one message of a Worker. This must be tested.
+- **Many remote sources.** Each one keeps a connection and an engine on the server. An engine whose log does not show has its session closed, so it holds little memory. This must be measured.
 - **Memory.** A page that reads from a server now also has an idle local engine. This must be measured.
 
 ## 7. Tests
@@ -362,11 +438,12 @@ The example plugin [remote-logs](../../../sdk/lua/examples/remote-logs/README.md
 |---|---|
 | `EngineSwitch` with two fake engines | Run numbers, kept layers, late events, scans that end, loss |
 | `EngineSwitch` with a local engine, and `HostEngine` over `RpcBridge` | The same log gives the same rows, filters and search in both |
-| `WindowLogSources` | Messages in parts, the end of the helper, two sources, a reload of the plugin |
+| `WindowLogSources` | Messages in parts, the end of the helper, two sources, a reload of the plugin, an open and a save of some files, a removal by the user |
+| `ExplorerUpdate`, `ExplorerRows` | The roots of sources, equal file names in two sources, ticks that stay, when **Open**, **Save** and **Delete** are on |
 | `WindowSystemAccess` | Which URLs it opens, one dialog at a time, a browser with no dialog |
-| `PluginTempFiles` with a fake store | Names, paths of another plugin, the removal after 3 days, `saveAs` |
+| `PluginTempFiles` with a fake store | Names, the list, paths of another plugin, the removal after 3 days, `saveAs` |
 | `DiskFolderStore`, `OpfsFolderStore` | Folders that are made, listed, removed and in use, files of a folder |
 | The helpers of the example | The Worker: binary messages to and from a WebSocket, a download in parts, a failed download, a lost connection. The program: the same against the example host |
-| The Lua of the example | Both uses, their saves, a failed download, a source that does not open |
+| The Lua of the example | Both uses, their saves, a failed download, a source that does not open, the downloads of an earlier run |
 | Lua | Each call, `onSave` with each report, an error in `onSave` |
 | By hand | Both uses on macOS, Windows and in the browser |
