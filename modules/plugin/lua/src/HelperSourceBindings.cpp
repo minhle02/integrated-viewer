@@ -94,7 +94,7 @@ std::string_view textAt(lua_State* const o_lua, const int32_t i_index) {
 // one that ended, and for one that the app has for something else.
 std::shared_ptr<DeviceStream> servingHelper(lua_State* const o_lua,
                                             const int32_t i_index) {
-  std::shared_ptr<DeviceStream> given =
+  const std::shared_ptr<DeviceStream> given =
       StreamBindings::givenHelper(o_lua, i_index);
   const auto& serving = Sandbox::contextOf(o_lua).sourceHelpers;
   const bool serves = given && given->phase() != STREAM_PHASE_ENDED &&

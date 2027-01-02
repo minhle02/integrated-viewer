@@ -123,17 +123,16 @@ void endListing(SharedMirrorState& o_state, std::vector<Display> i_displays,
        DisplaysListed{ticket, std::move(i_displays), std::move(i_error)});
 }
 
-void onPacket(SharedMirrorState& o_state, HelperPacket&& i_packet,
-              Outs& o_out) {
-  SharedRun& run = *o_state.run;
-  if (!run.started) {
+void onPacket(SharedMirrorState& o_state, SharedRun& o_run,
+              HelperPacket&& i_packet, Outs& o_out) {
+  if (!o_run.started) {
     failRun(o_state, "the shared mirror sent video before its size", o_out);
     return;
   }
   if (i_packet.isKeyFrame) {
     if (auto sps = SpsReader::read(i_packet.bytes)) {
-      run.codec = std::move(sps->codec);
-    } else if (run.codec.empty()) {
+      o_run.codec = std::move(sps->codec);
+    } else if (o_run.codec.empty()) {
       failRun(o_state, "the first key frame of the shared mirror has no SPS",
               o_out);
       return;
@@ -142,47 +141,47 @@ void onPacket(SharedMirrorState& o_state, HelperPacket&& i_packet,
   o_state.video.push({.bytes = std::move(i_packet.bytes),
                       .pts = i_packet.pts,
                       .isKeyFrame = i_packet.isKeyFrame,
-                      .codec = run.codec,
-                      .width = run.width,
-                      .height = run.height});
+                      .codec = o_run.codec,
+                      .width = o_run.width,
+                      .height = o_run.height});
   if (!o_state.video.trim()) {
-    effect(o_out, io::Send{run.work.number, HelperMessages::requestKeyFrame()});
+    effect(o_out,
+           io::Send{o_run.work.number, HelperMessages::requestKeyFrame()});
   }
   leaseDecoder(o_state, o_out);
 }
 
-void onRunMessage(SharedMirrorState& o_state, HelperMessage&& i_message,
-                  Outs& o_out) {
-  SharedRun& run = *o_state.run;
+void onRunMessage(SharedMirrorState& o_state, SharedRun& o_run,
+                  HelperMessage&& i_message, Outs& o_out) {
   const auto hasSize = [&](const uint32_t i_width, const uint32_t i_height) {
     if (i_width == 0U || i_height == 0U) {
       failRun(o_state, "the shared mirror gave no video size", o_out);
       return false;
     }
-    run.width = i_width;
-    run.height = i_height;
+    o_run.width = i_width;
+    o_run.height = i_height;
     return true;
   };
   std::visit(
       mvu::Overloaded{
           [&](HelperStarted& i_started) {
-            if (run.started || !hasSize(i_started.width, i_started.height)) {
+            if (o_run.started || !hasSize(i_started.width, i_started.height)) {
               return;
             }
-            run.started = true;
-            effect(o_out, io::CancelTimer{run.work.number});
+            o_run.started = true;
+            effect(o_out, io::CancelTimer{o_run.work.number});
             tell(o_out,
-                 Started{run.request.ticket, std::move(i_started.deviceName),
-                         run.width, run.height});
+                 Started{o_run.request.ticket, std::move(i_started.deviceName),
+                         o_run.width, o_run.height});
           },
           [&](const HelperSized& i_sized) {
-            if (run.started && hasSize(i_sized.width, i_sized.height)) {
+            if (o_run.started && hasSize(i_sized.width, i_sized.height)) {
               tell(o_out,
-                   VideoSized{run.request.ticket, run.width, run.height});
+                   VideoSized{o_run.request.ticket, o_run.width, o_run.height});
             }
           },
           [&](HelperPacket& i_packet) {
-            onPacket(o_state, std::move(i_packet), o_out);
+            onPacket(o_state, o_run, std::move(i_packet), o_out);
           },
           [](const HelperOther&) {},
           [&](const HelperDisplays&) { failRun(o_state, BAD_MESSAGE, o_out); },
@@ -190,16 +189,16 @@ void onRunMessage(SharedMirrorState& o_state, HelperMessage&& i_message,
       i_message);
 }
 
-void onRun(SharedMirrorState& o_state, ports::IoEvent&& i_event, Outs& o_out) {
-  SharedRun& run = *o_state.run;
+void onRun(SharedMirrorState& o_state, SharedRun& o_run,
+           ports::IoEvent&& i_event, Outs& o_out) {
   std::visit(
       mvu::Overloaded{
           [&](const ports::Opened&) {
-            run.work.opened = true;
+            o_run.work.opened = true;
             effect(o_out,
-                   io::Send{run.work.number,
-                            HelperMessages::openMirror(run.request.serial,
-                                                       run.request.displayId)});
+                   io::Send{o_run.work.number, HelperMessages::openMirror(
+                                                   o_run.request.serial,
+                                                   o_run.request.displayId)});
           },
           [&](const ports::Received& i_received) {
             auto message = HelperMessages::read(i_received.bytes);
@@ -207,12 +206,12 @@ void onRun(SharedMirrorState& o_state, ports::IoEvent&& i_event, Outs& o_out) {
               failRun(o_state, BAD_MESSAGE, o_out);
               return;
             }
-            onRunMessage(o_state, std::move(*message), o_out);
+            onRunMessage(o_state, o_run, std::move(*message), o_out);
           },
           [&](const ports::Sent&) {},
           [&](ports::Closed& i_closed) {
-            if (!run.work.opened) {
-              tryLater(o_state, run.work, i_closed.error, o_out);
+            if (!o_run.work.opened) {
+              tryLater(o_state, o_run.work, i_closed.error, o_out);
               return;
             }
             endRun(o_state,
@@ -225,16 +224,15 @@ void onRun(SharedMirrorState& o_state, ports::IoEvent&& i_event, Outs& o_out) {
       i_event);
 }
 
-void onListing(SharedMirrorState& o_state, ports::IoEvent&& i_event,
-               Outs& o_out) {
-  SharedListing& listing = *o_state.listing;
+void onListing(SharedMirrorState& o_state, SharedListing& o_listing,
+               ports::IoEvent&& i_event, Outs& o_out) {
   std::visit(
       mvu::Overloaded{
           [&](const ports::Opened&) {
-            listing.work.opened = true;
+            o_listing.work.opened = true;
             effect(o_out,
-                   io::Send{listing.work.number,
-                            HelperMessages::listDisplays(listing.serial)});
+                   io::Send{o_listing.work.number,
+                            HelperMessages::listDisplays(o_listing.serial)});
           },
           [&](const ports::Received& i_received) {
             auto message = HelperMessages::read(i_received.bytes);
@@ -249,8 +247,8 @@ void onListing(SharedMirrorState& o_state, ports::IoEvent&& i_event,
           },
           [&](const ports::Sent&) {},
           [&](ports::Closed& i_closed) {
-            if (!listing.work.opened) {
-              tryLater(o_state, listing.work, i_closed.error, o_out);
+            if (!o_listing.work.opened) {
+              tryLater(o_state, o_listing.work, i_closed.error, o_out);
               return;
             }
             endListing(o_state, {},
@@ -300,9 +298,9 @@ void onChannel(SharedMirrorState& o_state, ports::IoEvent&& i_event,
       [](const auto& i_one) -> uint32_t { return i_one.channel.local; },
       i_event);
   if (o_state.run && o_state.run->work.number == number) {
-    onRun(o_state, std::move(i_event), o_out);
+    onRun(o_state, *o_state.run, std::move(i_event), o_out);
   } else if (o_state.listing && o_state.listing->work.number == number) {
-    onListing(o_state, std::move(i_event), o_out);
+    onListing(o_state, *o_state.listing, std::move(i_event), o_out);
   }
 }
 

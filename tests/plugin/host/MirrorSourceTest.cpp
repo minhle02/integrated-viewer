@@ -242,7 +242,7 @@ TEST_CASE("MirrorSource: a helper that ended cannot be given again") {
 TEST_CASE("MirrorSource: the remote-backend example registers its source") {
   const auto examples = std::filesystem::path(IV_ASSET_DIR).parent_path() /
                         "docs" / "features" / "remote-adb" / "examples";
-  PluginHost host({examples});
+  const PluginHost host({examples});
   const auto sources = host.sources(HELPER_SOURCE_MIRROR);
   REQUIRE(sources.size() == 1U);
   CHECK(sources[0].value == "remote-backend/backend");

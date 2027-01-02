@@ -130,8 +130,8 @@ TEST_CASE("MirrorSwitch fails where the picked source is missing") {
   REQUIRE(events.size() == 2U);
   const auto& stopped = std::get<Stopped>(events[0]);
   CHECK(stopped.ticket == 7U);
-  REQUIRE(stopped.error.has_value());
-  CHECK(stopped.error->message == "The mirror source is missing.");
+  CHECK(stopped.error.value_or(base::Error{}).message ==
+        "The mirror source is missing.");
   const auto& listed = std::get<DisplaysListed>(events[1]);
   CHECK(listed.ticket == 8U);
   CHECK(listed.error.has_value());

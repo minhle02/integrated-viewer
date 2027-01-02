@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -98,9 +99,13 @@ class Page {
   Page(const Page&) = delete;
   Page& operator=(const Page&) = delete;
   ~Page() {
-    forget();
-    run("delete globalThis.ivMirrorHost; delete globalThis.fake;"
-        "delete globalThis.MediaStream;");
+    try {
+      forget();
+      run("delete globalThis.ivMirrorHost; delete globalThis.fake;"
+          "delete globalThis.MediaStream;");
+    } catch (...) {
+      std::fputs("cannot remove the fake page\n", stderr);
+    }
     ivTestRemoveVideo();
   }
 
@@ -131,9 +136,10 @@ class Page {
     with([&](BrowserSharedMirror& o_mirror) { out = o_mirror.drain(); });
     return out;
   }
-  // The next event of a kind. The others before it are dropped.
+  // The next event of a kind. The others before it are dropped. The test fails
+  // if none comes.
   template <class Event>
-  std::optional<Event> next() {
+  Event next() {
     const auto deadline = std::chrono::steady_clock::now() + LONG;
     while (std::chrono::steady_clock::now() < deadline) {
       for (MirrorEvent& event : events()) {
@@ -143,7 +149,8 @@ class Page {
       }
       std::this_thread::sleep_for(SHORT);
     }
-    return std::nullopt;
+    FAIL("the event did not come");
+    return {};
   }
   uint32_t woken() const { return m_woken; }
 
@@ -167,13 +174,14 @@ constexpr const char* STARTED =
 TEST_CASE("BrowserSharedMirror: the page says what it offers") {
   CHECK_FALSE(offer().has_value());
   const Page page;
-  REQUIRE(offer().has_value());
-  CHECK(offer()->title == "Lab mirror");
-  CHECK_FALSE(offer()->isDefault);
+  const auto plain = offer().value_or(SharedMirrorOffer{});
+  CHECK(plain.title == "Lab mirror");
+  CHECK_FALSE(plain.isDefault);
 
   run("ivMirrorHost.isDefault = true; delete ivMirrorHost.title");
-  CHECK(offer()->title == "Shared mirror");
-  CHECK(offer()->isDefault);
+  const auto picked = offer().value_or(SharedMirrorOffer{});
+  CHECK(picked.title == "Shared mirror");
+  CHECK(picked.isDefault);
 
   run("delete ivMirrorHost.open");
   CHECK_FALSE(offer().has_value());
@@ -184,9 +192,8 @@ TEST_CASE("BrowserSharedMirror: a mirror starts, changes its size and ends") {
   page.start();
   CHECK(js("fake.log") == "open R1 2");
   const auto phase = page.next<PhaseChanged>();
-  REQUIRE(phase.has_value());
-  CHECK(phase->ticket == TICKET);
-  CHECK(phase->step == MIRROR_STEP_JOINING);
+  CHECK(phase.ticket == TICKET);
+  CHECK(phase.step == MIRROR_STEP_JOINING);
 
   run(STARTED);
   run(STARTED);  // a second one means nothing
@@ -200,17 +207,14 @@ TEST_CASE("BrowserSharedMirror: a mirror starts, changes its size and ends") {
 
   run("fake.events.sized({width: 600, height: 800})");
   const auto sized = page.next<VideoSized>();
-  REQUIRE(sized.has_value());
-  CHECK(sized->width == 600U);
-  CHECK(sized->height == 800U);
+  CHECK(sized.width == 600U);
+  CHECK(sized.height == 800U);
 
   run("fake.events.link({transport: 'WebRTC', roundTripMs: 12})");
   run("fake.events.stopped('the device is gone')");
   const auto stopped = page.next<Stopped>();
-  REQUIRE(stopped.has_value());
-  CHECK(stopped->ticket == TICKET);
-  REQUIRE(stopped->error.has_value());
-  CHECK(stopped->error->message == "the device is gone");
+  CHECK(stopped.ticket == TICKET);
+  CHECK(stopped.error.value_or(base::Error{}).message == "the device is gone");
   // The host ended it, so it is not told to. Nothing comes after the end.
   CHECK(js("fake.log") == "open R1 2");
   run(std::string(STARTED) + "; fake.events.stopped('again')");
@@ -246,8 +250,7 @@ TEST_CASE("BrowserSharedMirror: a new start drops the news of the old one") {
   CHECK(page.events().empty());
   run(STARTED);
   const auto started = page.next<Started>();
-  REQUIRE(started.has_value());
-  CHECK(started->ticket == 2U);
+  CHECK(started.ticket == 2U);
 }
 
 TEST_CASE("BrowserSharedMirror: a host that fails ends the mirror") {
@@ -274,9 +277,7 @@ TEST_CASE("BrowserSharedMirror: a host that fails ends the mirror") {
   }
   page.start();
   const auto stopped = page.next<Stopped>();
-  REQUIRE(stopped.has_value());
-  REQUIRE(stopped->error.has_value());
-  CHECK(stopped->error->message == wanted);
+  CHECK(stopped.error.value_or(base::Error{}).message == wanted);
 }
 
 TEST_CASE("BrowserSharedMirror: a started mirror has no time limit") {
@@ -361,14 +362,13 @@ TEST_CASE("BrowserSharedMirror: packets go to the decoder") {
     run("fake.events.packet({isKeyFrame: true, pts: 5, "
         "bytes: new Uint8Array([0, 0, 0, 1, 0x65])})");
     const auto stopped = page.next<Stopped>();
-    REQUIRE(stopped.has_value());
-    CHECK(stopped->error->message ==
+    CHECK(stopped.error.value_or(base::Error{}).message ==
           "The first key frame of the shared mirror has no SPS.");
     CHECK(js("fake.log") == "open R1 2,close");
   }
   SECTION("a packet with no bytes ends the mirror") {
     run("fake.events.packet({isKeyFrame: true, pts: 5, bytes: [1]})");
-    CHECK(page.next<Stopped>().has_value());
+    page.next<Stopped>();
   }
 }
 
@@ -380,10 +380,9 @@ TEST_CASE("BrowserSharedMirror: the displays, with the built-in one first") {
   page.with(
       [](BrowserSharedMirror& o_mirror) { o_mirror.listDisplays("R1", 3U); });
   const auto listed = page.next<DisplaysListed>();
-  REQUIRE(listed.has_value());
-  CHECK(listed->ticket == 3U);
-  CHECK_FALSE(listed->error.has_value());
-  CHECK(listed->displays ==
+  CHECK(listed.ticket == 3U);
+  CHECK_FALSE(listed.error.has_value());
+  CHECK(listed.displays ==
         std::vector<Display>{{0U, 800U, 600U, std::string("Built-in Screen")},
                              {4U, 1280U, 720U, std::nullopt}});
 }
@@ -406,9 +405,7 @@ TEST_CASE("BrowserSharedMirror: displays that do not come") {
   page.with(
       [](BrowserSharedMirror& o_mirror) { o_mirror.listDisplays("R1", 3U); });
   const auto listed = page.next<DisplaysListed>();
-  REQUIRE(listed.has_value());
-  REQUIRE(listed->error.has_value());
-  CHECK(listed->error->message == wanted);
+  CHECK(listed.error.value_or(base::Error{}).message == wanted);
   CHECK(js("fake.signal.aborted") == "true");
 }
 

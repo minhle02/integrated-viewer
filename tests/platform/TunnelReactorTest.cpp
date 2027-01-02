@@ -319,7 +319,7 @@ TEST_CASE("TunnelReactor: hello goes first, and the status reaches the owner") {
   }
 }
 
-const std::string SERVICE = "mirror";
+constexpr const char* SERVICE = "mirror";
 
 // Opens the channel to the service, and says its number.
 uint32_t openMirror(Rig& o_rig) {
