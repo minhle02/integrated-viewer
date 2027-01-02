@@ -20,6 +20,8 @@ struct MirrorIdle {};
 struct MirrorPushing {};
 // The server starts, and the channels connect.
 struct MirrorStarting {};
+// A backend is asked for the mirror that it shares.
+struct MirrorJoining {};
 struct MirrorRunning {
   std::string deviceName;
 };
@@ -28,7 +30,7 @@ struct MirrorStopped {
   std::optional<base::Error> error;  // why, if the user did not ask for it
 };
 using MirrorPhase = std::variant<MirrorIdle, MirrorPushing, MirrorStarting,
-                                 MirrorRunning, MirrorStopped>;
+                                 MirrorJoining, MirrorRunning, MirrorStopped>;
 
 // A swipe of three fingers whose press is held.
 struct SwipeTouch {

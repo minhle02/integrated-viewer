@@ -138,19 +138,20 @@ class LuaPlugin {
   // print, the load, and the warnings and errors of the plugin.
   const PluginLog& log() const;
 
-  // The source of ADB of the id serves now: its connect function runs as a
-  // task of the plugin, and the helper that it gives goes to the app. What
-  // served before ends first. Nothing if the plugin is off or failed, or
+  // The source of the id serves now: its connect function runs as a task of
+  // the plugin, and the helper that it gives goes to the app. What served the
+  // same before ends first. Nothing if the plugin is off or failed, or
   // registered no such source.
-  void connectAdb(std::string_view i_id);
-  // The helper of the source ends, and the task of connect if it runs.
-  void disconnectAdb();
+  void connectSource(HelperSource i_kind, std::string_view i_id);
+  // The helper of the source ends, unless it serves another one too, and the
+  // task of connect if it runs.
+  void disconnectSource(HelperSource i_kind);
   // The helper that connect gave runs.
-  bool servesAdb() const;
+  bool servesSource(HelperSource i_kind) const;
   // The helper that serves adb says that it reaches its source.
   bool adbConnected() const;
   // connect runs, and has given no helper yet.
-  bool connectsAdb() const;
+  bool connectsSource(HelperSource i_kind) const;
 
   // The tree of a rail page, from its first show on. None before, and for an
   // id that the plugin did not register.

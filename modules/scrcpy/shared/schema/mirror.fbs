@@ -1,0 +1,73 @@
+// The messages between the app and the helper of a mirror source. Each one is
+// the data of a Payload of modules/platform/schema/tunnel.fbs, on a channel of
+// the service "mirror". See docs/features/shared-mirror/DESIGN.md.
+//
+// The app gives each list of displays and each mirror a channel of its own,
+// which begins with ListDisplays or OpenMirror. Failed of the tunnel says why
+// the displays or the mirror cannot be had, or why the mirror is over.
+//
+// A table only ever gets new fields at its end, and a union new members at its
+// end. A side ignores a member that it does not know.
+
+namespace iv.mirror.fb;
+
+file_identifier "IVMR";
+
+// An input of the user, with the fields of IvInput of the web.
+enum TouchAction : ubyte { Down, Up, Move }
+enum KeyAction : ubyte { Down, Up }
+// The point is in pixels of a video of the size that it names.
+table Touch {
+  action: TouchAction;
+  pointer_id: long;  // -2 is the mouse
+  x: uint;
+  y: uint;
+  video_width: uint;
+  video_height: uint;
+}
+table Scroll {
+  x: uint;
+  y: uint;
+  video_width: uint;
+  video_height: uint;
+  dx: float;  // -16 to 16
+  dy: float;
+  buttons: uint;
+}
+table Key { action: KeyAction; keycode: uint; repeat: uint; meta: uint; }
+table Text { text: string (required); }
+table BackOrScreenOn { action: KeyAction; }
+union Input { Touch, Scroll, Key, Text, BackOrScreenOn }
+
+// From the app.
+table ListDisplays { serial: string (required); }
+table OpenMirror { serial: string (required); display: uint; }
+table MirrorInput { input: Input (required); }
+table RequestKeyFrame {}
+
+// From the helper.
+table Display {
+  id: uint;  // the logical id of Android
+  width: uint;  // 0 if not known
+  height: uint;
+  device: string;  // such as "Built-in Screen"
+}
+table Displays { displays: [Display]; }
+table MirrorStarted { device_name: string; width: uint; height: uint; }
+table MirrorSized { width: uint; height: uint; }
+// One access unit of H.264 in Annex B. A key frame has its SPS and PPS in
+// front.
+table MirrorPacket { data: [ubyte] (required); key_frame: bool; pts: ulong; }
+// How the helper reaches its backend.
+table Link { transport: string; round_trip_ms: float = null; }
+
+union Body {
+  ListDisplays, OpenMirror, MirrorInput, RequestKeyFrame,
+  Displays, MirrorStarted, MirrorSized, MirrorPacket, Link
+}
+
+table Message {
+  body: Body (required);
+}
+
+root_type Message;

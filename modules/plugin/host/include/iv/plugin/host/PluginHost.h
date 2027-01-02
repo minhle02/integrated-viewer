@@ -19,10 +19,14 @@
 
 namespace iv::plugin {
 
-// A remote source of ADB that a plugin offers.
-struct AdbSourceChoice {
-  std::string value;  // "plugin/id", as setAdbSource takes it
+// A source of ADB or of the mirrors that a plugin offers.
+struct HelperSourceChoice {
+  std::string
+      value;  // "plugin/id", as setAdbSource and setMirrorSource take it
   std::string title;
+  // Of a mirror source: the ADB source that goes with it, as setAdbSource takes
+  // it. Empty: none.
+  std::string adbSource;
 };
 
 // What the app's ADB connections reach now.
@@ -116,15 +120,29 @@ class PluginHost {
   bool runsProcesses() const { return m_helpers.processes != nullptr; }
 
   // The sources that the plugins that run registered, in their order.
-  std::vector<AdbSourceChoice> adbSources() const;
+  std::vector<HelperSourceChoice> sources(HelperSource i_kind) const;
   // The source that the user picked: ConnectionSettings::LOCAL, or "plugin/id",
   // which may be of a plugin that is not there.
-  const std::string& adbSource() const;
+  const std::string& adbSource() const {
+    return m_sources.at(HELPER_SOURCE_ADB).value;
+  }
   // The user picked a source. It is kept. Each ADB connection ends, the helper
   // of the source before ends, and connect of a remote one runs at the next
   // tick. Nothing if it is picked already.
   void setAdbSource(std::string_view i_source);
   AdbLink adbLink() const;
+
+  // Where the mirrors of the window come from: "plugin/id", or empty for no
+  // helper. The caller keeps the choice. The helper of the source before ends,
+  // unless it serves ADB too, and connect of the new one runs at the next tick.
+  void setMirrorSource(std::string_view i_source);
+  // The user picked the mirror source that is set: the ADB source that goes
+  // with it is set too, if it has one. Not for a source that was saved, so that
+  // the user can pick another ADB source after it.
+  void setAdbSourceOfMirror();
+  // Why a mirror cannot come from the source that is set, for people. Nothing
+  // while its helper runs, and while connect may still give one.
+  std::optional<std::string> mirrorFault() const;
 
   // Reads all the folders, and the plugins that are off, again. The tasks of
   // the old plugins end first, and what they hold down goes up. Then the old
@@ -203,12 +221,16 @@ class PluginHost {
  private:
   void loadAll();
   bool isRemote() const;
-  // Runs connect of the picked source, once its plugin and the helpers of the
-  // window are there.
-  void startAdbSource();
-  // The plugin of the picked source, if it can connect. Null: missing, off or
-  // broken.
-  LuaPlugin* sourcePlugin() const;
+  // Runs connect of each source that is set, once its plugin and the helpers of
+  // the window are there.
+  void startSources();
+  // The source is another one: what served it ends.
+  void changeSource(HelperSource i_kind, std::string_view i_source);
+  // Whether the source has no helper, and none comes.
+  bool isSourceLost(HelperSource i_kind) const;
+  // The plugin of the source that is set, if it can connect. Null: missing, off
+  // or broken.
+  LuaPlugin* sourcePlugin(HelperSource i_kind) const;
   // The plugin of a folder: loaded, off, or broken, at its index.
   std::unique_ptr<LuaPlugin> loadOne(const std::filesystem::path& i_folder,
                                      uint32_t i_index);
@@ -253,9 +275,12 @@ class PluginHost {
     size_t row = 0U;
   };
   std::vector<RowOwner> m_logFieldOwners;
-  std::string m_adbSource;
-  // connect of the source ran since its plugin loaded.
-  bool m_adbStarted = false;
+  // A source that is set.
+  struct Source {
+    std::string value;     // "plugin/id", or one with no helper
+    bool started = false;  // connect ran since its plugin loaded
+  };
+  std::array<Source, HELPER_SOURCE_MAX> m_sources;
   // The plugin that goes first in the next tick.
   size_t m_turn = 0U;
 };

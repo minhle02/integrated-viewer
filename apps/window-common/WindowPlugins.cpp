@@ -107,7 +107,13 @@ void WindowPlugins::buildCatalog() {
   std::vector<options::OptionPart> parts = m_appParts;
   // Only a window that runs helpers can use a remote source.
   if (m_host.runsProcesses()) {
-    parts.push_back(ConnectionPart::make(m_host));
+    options::OptionPart connection = ConnectionPart::make(m_host);
+    if (m_connectionEntries) {
+      for (options::OptionEntry& entry : m_connectionEntries()) {
+        connection.entries.push_back(std::move(entry));
+      }
+    }
+    parts.push_back(std::move(connection));
   }
   m_shownAppParts = parts.size();
   for (const auto& plugin : m_host.plugins()) {

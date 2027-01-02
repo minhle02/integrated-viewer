@@ -205,4 +205,18 @@ TEST_CASE("HelperProcessesUpdate: what a helper says of its source is news") {
   CHECK(std::get<HelperAdbStatus>(news).connected);
 }
 
+TEST_CASE("HelperProcessesUpdate: a helper serves mirrors, until the drop") {
+  Rig rig;
+  ports::Process process;
+  process.program = "/bin/cat";
+  static_cast<void>(rig.apply(HelperStart{HELPER, std::move(process)}));
+  CHECK(countOf<io::ServeService>(rig.apply(HelperServeMirrors{HELPER})) == 0U);
+  const auto out = rig.event(ports::Opened{keyOf(HELPER)});
+  CHECK(first<io::ServeService>(out).channel == HELPER);
+  CHECK(first<io::ServeService>(out).service == ports::HelperService::MIRROR);
+  CHECK(countOf<io::ServeAdb>(out) == 0U);
+  CHECK_FALSE(first<io::ServeService>(rig.apply(HelperDropMirrors{}))
+                  .channel.has_value());
+}
+
 }  // namespace iv::plugin

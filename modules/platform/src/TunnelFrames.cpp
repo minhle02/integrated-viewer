@@ -33,7 +33,9 @@ uint32_t numberAt(const std::span<const std::byte> i_bytes) {
   return value;
 }
 
-std::vector<std::byte> copied(const flatbuffers::Vector<uint8_t>* i_vector) {
+// The bytes of a vector or of a string.
+template <class Vector>
+std::vector<std::byte> copied(const Vector* const i_vector) {
   if (i_vector == nullptr) {
     return {};
   }
@@ -78,6 +80,16 @@ flatbuffers::Offset<void> bodyOf(flatbuffers::FlatBufferBuilder& o_builder,
       return fb::CreateStatus(o_builder, !i_payload.empty() &&
                                              i_payload.front() == std::byte{1})
           .Union();
+    case TUNNEL_KIND_OPEN_SERVICE:
+      return fb::CreateOpenService(
+                 o_builder,
+                 o_builder.CreateString(reinterpret_cast<const char*>(data),
+                                        i_payload.size()))
+          .Union();
+    case TUNNEL_KIND_PAYLOAD:
+      return fb::CreatePayload(o_builder,
+                               o_builder.CreateVector(data, i_payload.size()))
+          .Union();
     case TUNNEL_KIND_NONE:
     case TUNNEL_KIND_MAX:
       break;
@@ -85,14 +97,23 @@ flatbuffers::Offset<void> bodyOf(flatbuffers::FlatBufferBuilder& o_builder,
   return 0;
 }
 
+bool isOf(const TunnelKind i_kind, const TunnelSender i_from) {
+  if (i_kind == TUNNEL_KIND_PAYLOAD) {
+    return true;
+  }
+  const bool app =
+      (i_kind >= TUNNEL_KIND_HELLO && i_kind <= TUNNEL_KIND_CLOSE) ||
+      i_kind == TUNNEL_KIND_OPEN_SERVICE;
+  return app == (i_from == TUNNEL_SENDER_APP);
+}
+
 // The message as a frame, if it is one that the sender sends.
 std::optional<TunnelFrame> frameOf(const fb::Message& i_message,
                                    const TunnelSender i_from) {
   const auto kind =
       static_cast<TunnelKind>(static_cast<uint8_t>(i_message.body_type()));
-  const bool app = kind >= TUNNEL_KIND_HELLO && kind <= TUNNEL_KIND_CLOSE;
-  const bool helper = kind >= TUNNEL_KIND_OPENED && kind < TUNNEL_KIND_MAX;
-  if (i_from == TUNNEL_SENDER_APP ? !app : !helper) {
+  const bool known = kind > TUNNEL_KIND_NONE && kind < TUNNEL_KIND_MAX;
+  if (!known || !isOf(kind, i_from)) {
     return std::nullopt;
   }
   TunnelFrame frame{
@@ -104,13 +125,13 @@ std::optional<TunnelFrame> frameOf(const fb::Message& i_message,
   } else if (const auto* const data = i_message.body_as_Data()) {
     frame.payload = copied(data->data());
   } else if (const auto* const failed = i_message.body_as_Failed()) {
-    if (const auto* const reason = failed->reason()) {
-      const auto bytes =
-          std::as_bytes(std::span(reason->data(), reason->size()));
-      frame.payload.assign(bytes.begin(), bytes.end());
-    }
+    frame.payload = copied(failed->reason());
   } else if (const auto* const status = i_message.body_as_Status()) {
     frame.payload = {std::byte{status->connected()}};
+  } else if (const auto* const service = i_message.body_as_OpenService()) {
+    frame.payload = copied(service->service());
+  } else if (const auto* const payload = i_message.body_as_Payload()) {
+    frame.payload = copied(payload->data());
   }
   return frame;
 }

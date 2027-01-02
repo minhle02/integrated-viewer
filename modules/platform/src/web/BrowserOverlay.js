@@ -32,14 +32,14 @@ addToLibrary({
     return layer.canvas;
   },
 
-  // Takes the place, the holes and the display of the video's canvas. Its
+  // Takes the place, the holes and the display of what shows the video. Its
   // pixels are its CSS size times devicePixelRatio. A new size clears the
   // canvas, so the last commands are drawn again; repaint draws them anyway.
-  $ivOverlayFollow__deps: ['$ivOverlayPaint'],
+  $ivOverlayFollow__deps: ['$ivOverlayPaint', '$ivVideoStage'],
   $ivOverlayFollow: (video, repaint = false) => {
     const canvas = video.overlay?.canvas;
     if (!canvas) return;
-    const source = video.canvas;
+    const source = ivVideoStage(video);
     if (!source) {
       canvas.style.display = 'none';
       return;

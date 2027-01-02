@@ -216,9 +216,33 @@ iv_add_test(iv_scrcpy_app_tests
 
 iv_add_test(iv_scrcpy_mirror_tests
   SOURCES
+    scrcpy/mirror/DecodeQueueTest.cpp
     scrcpy/mirror/MirrorHubUpdateTest.cpp
     scrcpy/mirror/MirrorServiceTest.cpp
+    scrcpy/mirror/MirrorSwitchTest.cpp
   DEPS iv_scrcpy_mirror)
+
+# The shared mirror on desktop, where the test is the helper.
+if(NOT EMSCRIPTEN)
+  iv_add_test(iv_scrcpy_shared_tests
+    SOURCES
+      scrcpy/shared/HelperMessagesTest.cpp
+      scrcpy/shared/SharedMirrorTest.cpp
+    DEPS iv_scrcpy_shared iv_mirror_schema)
+  target_compile_definitions(iv_scrcpy_shared_tests PRIVATE
+    IV_SAMPLE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/scrcpy/shared/inputs.jsonl")
+endif()
+
+# The shared mirror of the page, with a fake host and the fake browser of the
+# video tests. The samples of the inputs are for each kind of shared mirror.
+if(EMSCRIPTEN)
+  iv_add_test(iv_scrcpy_web_tests
+    SOURCES scrcpy/web/BrowserSharedMirrorTest.cpp
+    DEPS iv_scrcpy_web)
+  iv_add_test_js_library(iv_scrcpy_web_tests FakeVideo.js)
+  target_compile_definitions(iv_scrcpy_web_tests PRIVATE
+    IV_SAMPLE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/scrcpy/shared/inputs.jsonl")
+endif()
 
 iv_add_test(iv_adb_device_jobs_tests
   SOURCES
@@ -546,6 +570,7 @@ if(IV_BUILD_UI)
 
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/AdbSourceTest.cpp
+      plugin/host/MirrorSourceTest.cpp
       plugin/host/FolderAssetSourceTest.cpp
       plugin/host/PanelSettingsTest.cpp plugin/host/PluginHostTest.cpp
       plugin/host/LogcatPanelSettingsTest.cpp
@@ -600,6 +625,7 @@ if(IV_BUILD_UI)
     SOURCES
       integrated/common/AutoStartTest.cpp
       integrated/common/FeatureLinksTest.cpp
+      integrated/common/MirrorSourceChoiceTest.cpp
       integrated/common/PanelOverlayTest.cpp
       integrated/common/PluginTempFilesTest.cpp
       integrated/common/RailButtonsTest.cpp
@@ -923,12 +949,15 @@ if(IV_BUILD_UI)
       --screenshot "${CMAKE_CURRENT_BINARY_DIR}/gallery-menu.png" dark menu)
 endif()
 
-# The example helper of a remote ADB source keeps the Python code of the schema.
+# The example helper keeps the Python code of the schemas.
 if(NOT CMAKE_CROSSCOMPILING)
-  add_test(NAME tunnel_python_is_of_the_schema
-    COMMAND ${CMAKE_COMMAND} -D FLATC=$<TARGET_FILE:flatc>
-      -D SCHEMA=${PROJECT_SOURCE_DIR}/modules/platform/schema/tunnel.fbs
-      -D KEPT=${PROJECT_SOURCE_DIR}/docs/features/remote-adb/examples/remote-backend/tunnel_generated.py
-      -D WORK=${CMAKE_CURRENT_BINARY_DIR}/tunnel-python
-      -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckTunnelPython.cmake)
+  foreach(schema platform/schema/tunnel scrcpy/shared/schema/mirror)
+    get_filename_component(name ${schema} NAME)
+    add_test(NAME ${name}_python_is_of_the_schema
+      COMMAND ${CMAKE_COMMAND} -D FLATC=$<TARGET_FILE:flatc>
+        -D SCHEMA=${PROJECT_SOURCE_DIR}/modules/${schema}.fbs
+        -D KEPT=${PROJECT_SOURCE_DIR}/docs/features/remote-adb/examples/remote-backend/${name}_generated.py
+        -D WORK=${CMAKE_CURRENT_BINARY_DIR}/${name}-python
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckSchemaPython.cmake)
+  endforeach()
 endif()

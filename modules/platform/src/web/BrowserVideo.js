@@ -1,12 +1,14 @@
 // The browser's side of BrowserVideo: for each BrowserVideo, a VideoDecoder,
-// and a canvas over the page that its pictures are drawn on. It all runs on
-// the main thread, where the decoders are. globalThis is that thread's window.
+// and a canvas over the page that its pictures are drawn on. A shared mirror
+// (BrowserSharedMirror.js) can show a media track in a <video> instead, at the
+// same place. It all runs on the main thread, where the decoders are. globalThis is that thread's window.
 addToLibrary({
   // The videos, by the address of their BrowserVideo. Each has: number, which
   // names its canvas iv-video-<number>; decoder and codec; needKey, which is
-  // true when the next packet must be a key packet; canvas and context; and
-  // overlay, the layer of the plugins' shapes (BrowserOverlay.js). A picture
-  // of an old decoder is dropped.
+  // true when the next packet must be a key packet; canvas and context;
+  // element, a <video> for a media track, and live, which is true while it
+  // shows in place of the canvas; and overlay, the layer of the plugins'
+  // shapes (BrowserOverlay.js). A picture of an old decoder is dropped.
   $ivVideo: {videos: new Map()},
 
   // The page's canvas of Dear ImGui.
@@ -21,7 +23,8 @@ addToLibrary({
       const used = new Set([...ivVideo.videos.values()].map((other) => other.number));
       let number = 1;
       while (used.has(number)) ++number;
-      video = {owner, number, decoder: null, codec: '', needKey: true, canvas: null, context: null};
+      video = {owner, number, decoder: null, codec: '', needKey: true, canvas: null, context: null,
+               element: null, live: false};
       ivVideo.videos.set(owner, video);
     }
     return video;
@@ -42,6 +45,60 @@ addToLibrary({
       video.context = canvas.getContext('2d');
     }
     return video.canvas;
+  },
+
+  // The <video> of a media track, made at first use. It is under the canvas in
+  // the page, so that the overlay, which is after the canvas, is over both.
+  // It is muted: a browser starts it with no click of the user then.
+  $ivVideoElement__deps: ['$ivVideoCanvas', '$ivVideoPage'],
+  $ivVideoElement: (video) => {
+    if (!video.element) {
+      ivVideoCanvas(video);
+      const element = globalThis.document.createElement('video');
+      element.id = `iv-video-live-${video.number}`;
+      element.muted = true;
+      element.autoplay = true;
+      element.playsInline = true;
+      element.disablePictureInPicture = true;
+      element.style.position = 'fixed';
+      element.style.pointerEvents = 'none';
+      element.style.display = 'none';
+      // The rectangle has the shape of the video already.
+      element.style.objectFit = 'fill';
+      ivVideoPage().after(element);
+      video.element = element;
+    }
+    return video.element;
+  },
+
+  // What shows the pictures now: the <video> or the canvas. Null before the
+  // first use.
+  $ivVideoStage: (video) => video.live ? video.element : video.canvas,
+
+  // Shows the <video> in place of the canvas, or the canvas again. The one
+  // that comes takes the place of the other.
+  $ivVideoSetLive__deps: ['$ivVideoCanvas', '$ivVideoElement'],
+  $ivVideoSetLive: (video, live) => {
+    if (video.live === live) return;
+    const canvas = ivVideoCanvas(video);
+    const element = ivVideoElement(video);
+    const [from, to] = live ? [canvas, element] : [element, canvas];
+    for (const key of ['left', 'top', 'width', 'height', 'clipPath', 'display']) {
+      to.style[key] = from.style[key] ?? '';
+    }
+    from.style.display = 'none';
+    video.live = live;
+  },
+
+  // Gives the <video> a media track to show, or takes it away with null. The
+  // track belongs to who gave it: it is not stopped.
+  $ivVideoSetTrack__deps: ['$ivVideoElement'],
+  $ivVideoSetTrack: (video, track) => {
+    if (!track && !video.element) return;
+    const element = ivVideoElement(video);
+    element.srcObject = track ? new globalThis.MediaStream([track]) : null;
+    // autoplay is enough, but for a browser that paused the element.
+    if (track) element.play?.()?.catch?.((why) => console.warn('iv: the video waits:', why));
   },
 
   // Lets the decoder go. The next key packet makes a new one.
@@ -151,6 +208,10 @@ addToLibrary({
     ivVideoClose(video);
     video.overlay?.canvas?.remove?.();
     video.canvas?.remove?.();
+    if (video.element) {
+      video.element.srcObject = null;
+      video.element.remove?.();
+    }
     ivVideo.videos.delete(owner);
   },
 
@@ -200,11 +261,11 @@ addToLibrary({
   // floats, in Dear ImGui's units: the windows that are over the canvas.
   ivWebVideoPlace__proxy: 'sync',
   ivWebVideoPlace__sig: 'vpddddddpi',
-  ivWebVideoPlace__deps: ['$ivVideoOf', '$ivVideoCanvas', '$ivVideoPage', '$ivVideoClip',
+  ivWebVideoPlace__deps: ['$ivVideoOf', '$ivVideoCanvas', '$ivVideoElement', '$ivVideoPage', '$ivVideoClip',
                           '$ivOverlayFollow'],
   ivWebVideoPlace: (owner, x, y, width, height, displayWidth, displayHeight, holes, count) => {
     const video = ivVideoOf(owner);
-    const canvas = ivVideoCanvas(video);
+    const canvas = video.live ? ivVideoElement(video) : ivVideoCanvas(video);
     const page = ivVideoPage().getBoundingClientRect();
     // From Dear ImGui's units to CSS pixels.
     const scaleX = displayWidth > 0 ? page.width / displayWidth : 1;
@@ -228,11 +289,12 @@ addToLibrary({
 
   ivWebVideoHide__proxy: 'sync',
   ivWebVideoHide__sig: 'vp',
-  ivWebVideoHide__deps: ['$ivVideo', '$ivOverlayFollow'],
+  ivWebVideoHide__deps: ['$ivVideo', '$ivVideoStage', '$ivOverlayFollow'],
   ivWebVideoHide: (owner) => {
     const video = ivVideo.videos.get(owner);
-    if (!video?.canvas) return;
-    video.canvas.style.display = 'none';
+    const stage = video ? ivVideoStage(video) : null;
+    if (!stage) return;
+    stage.style.display = 'none';
     ivOverlayFollow(video);
   },
 });

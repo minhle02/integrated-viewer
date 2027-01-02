@@ -41,6 +41,7 @@
 #include "LogcatPicture.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
+#include "MirrorSourceChoice.h"
 #include "PluginTempFiles.h"
 #include "PruneTask.h"
 #include "RemoteChips.h"
@@ -253,19 +254,42 @@ int32_t run(const Options& i_options) {
       settingsStore);
   plugins.host().setProcessHelpers(&helpers);
 
+  // Where the mirrors come from. A change stops both first. See
+  // followMirrorSource.
+  bool mirrorSourceChanged = false;
+  apps::MirrorSourceChoice mirrorSource(
+      settingsStore,
+      [&plugins] {
+        std::vector<apps::PluginMirror> offered;
+        for (auto& source :
+             plugins.host().sources(plugin::HELPER_SOURCE_MIRROR)) {
+          offered.push_back({.value = std::move(source.value),
+                             .title = std::move(source.title)});
+        }
+        return offered;
+      },
+      [&mirrorSourceChanged] { mirrorSourceChanged = true; });
+  const auto setMirrorSource = [&] {
+    plugins.host().setMirrorSource(
+        mirrorSource.usesShared() ? mirrorSource.value() : std::string_view{});
+  };
+  setMirrorSource();
+
   // The two mirrors, each with a card of each plugin. Each panel keeps its own
   // choice. The second takes no display by itself: SecondDisplay gives it one.
   const std::filesystem::path decoder = beside(IV_OPENH264_FILE);
   DesktopMirror first(
-      hub, devices, screen, decoder, scrcpy::MirrorState{},
-      MirrorPanel{.host = &plugins.host(), .settings = settingsStore});
+      (*loop)->router(), hub, devices, screen, decoder, scrcpy::MirrorState{},
+      MirrorPanel{.host = &plugins.host(), .settings = settingsStore},
+      mirrorSource);
   DesktopMirror second(
-      hub, devices, screen, decoder,
+      (*loop)->router(), hub, devices, screen, decoder,
       scrcpy::MirrorState{.displayId = std::nullopt, .takesBuiltIn = false},
       MirrorPanel{.host = &plugins.host(),
                   .slot = plugin::MIRROR_SLOT_SECOND,
                   .settings = settingsStore,
-                  .section = plugin::PanelSettings::SECOND_SECTION});
+                  .section = plugin::PanelSettings::SECOND_SECTION},
+      mirrorSource);
 
   // The terminal.
   terminal::Feed feed(FEED_LIMIT);
@@ -418,6 +442,13 @@ int32_t run(const Options& i_options) {
   mvu::Runtime<menubar::MenuBarUpdate> bar(std::move(barStart), barEffects,
                                            {barSource}, screen.waker());
   barOfPlugins = &bar;
+  plugins.setConnectionEntries([&mirrorSource] {
+    std::vector<options::OptionEntry> entries;
+    if (mirrorSource.isOffered()) {
+      entries.push_back(mirrorSource.entry());
+    }
+    return entries;
+  });
   // The Appearance part of the settings page is the theme of the menu bar.
   plugins.setAppParts(
       {apps::AppearancePart::make([&bar] { return bar.state().theme; },
@@ -560,7 +591,24 @@ int32_t run(const Options& i_options) {
       .plugin =
           [&](const PluginPageRef& i_page) { plugins.drawPage(i_page, look); }};
   pages.banner = [&] { config.banner(look); };
+  // After a change of the source: what runs stops, then the helper of the
+  // source before goes, and only then the new one is asked for its displays.
+  const auto followMirrorSource = [&] {
+    if (!std::exchange(mirrorSourceChanged, false)) {
+      return;
+    }
+    for (DesktopMirror* const mirror : {&first, &second}) {
+      mirror->runtime().dispatch(scrcpy::StopPressed{});
+      mirror->runtime().step();
+    }
+    setMirrorSource();
+    plugins.host().setAdbSourceOfMirror();
+    for (DesktopMirror* const mirror : {&first, &second}) {
+      mirror->runtime().dispatch(scrcpy::DisplaysAsked{});
+    }
+  };
   const std::function<void()> draw = [&] {
+    followMirrorSource();
     first.runtime().step();
     second.runtime().step();
     terminalRuntime.step();

@@ -12,7 +12,7 @@ iv_add_module(iv_platform
     src/TunnelFrames.cpp
     src/TunnelReactor.cpp
   DEPS iv_adb iv_io iv_ports)
-# The code of the messages of a remote ADB source's helper.
+# The code of the messages of a helper.
 set(IV_TUNNEL_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated)
 set(IV_TUNNEL_SCHEMA ${CMAKE_CURRENT_SOURCE_DIR}/schema/tunnel.fbs)
 add_custom_command(

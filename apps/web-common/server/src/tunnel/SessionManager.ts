@@ -23,6 +23,7 @@ import {
   RtcError,
   WebRtcTransport,
   type RtcPeerConnectionFactory,
+  type RtcPeerExtension,
 } from './WebRtcTransport';
 
 /**
@@ -72,6 +73,8 @@ export interface SessionManagerConfig {
   rtcOfferUrlFor?: (sessionId: string) => string;
   /** How long a WebRTC attempt may take before falling back. */
   rtcAttemptTimeoutMs?: number;
+  /** Also uses each WebRTC connection that the session gets. */
+  rtcExtension?: RtcPeerExtension;
   client?: ClientOptions;
   deps?: SessionManagerDeps;
 }
@@ -180,6 +183,7 @@ export class SessionManager {
       offerUrl,
       sessionId,
       createPeerConnection: this.deps.createPeerConnection,
+      extension: this.config.rtcExtension,
       fetch: this.deps.fetch,
       iceGatheringTimeoutMs: Math.min(ICE_GATHERING_TIMEOUT_MS, attemptTimeout),
       openTimeoutMs: attemptTimeout,

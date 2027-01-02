@@ -288,6 +288,21 @@ TEST_CASE("MirrorUpdate: the events of the mirror set the phase") {
   CHECK(state.videoHeight == 1600U);
 }
 
+TEST_CASE("MirrorUpdate: a shared mirror is joined, and can be stopped") {
+  MirrorState state = MirrorUpdate::apply(chosenState(), StartPressed{}).state;
+  const uint64_t ticket = state.ticket;
+  state =
+      MirrorUpdate::apply(std::move(state),
+                          FromMirror{PhaseChanged{ticket, MIRROR_STEP_JOINING}})
+          .state;
+  CHECK(std::holds_alternative<MirrorJoining>(state.phase));
+  CHECK(MirrorUpdate::isActive(state));
+  CHECK_FALSE(MirrorUpdate::canStart(state));
+  const Step step = MirrorUpdate::apply(std::move(state), StopPressed{});
+  CHECK(firstOf<StopMirror>(step) != nullptr);
+  CHECK(std::holds_alternative<MirrorStopped>(step.state.phase));
+}
+
 TEST_CASE("MirrorUpdate: an event with an old ticket changes nothing") {
   const MirrorState state = runningState();
   const MirrorState after =

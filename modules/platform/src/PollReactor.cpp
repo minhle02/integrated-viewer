@@ -265,7 +265,13 @@ void PollReactor::open(const ports::ChannelKey i_channel,
     openProcess(i_channel, *process);
     return;
   }
-  // The adb server.
+  if (!std::holds_alternative<ports::AdbServer>(i_to)) {
+    // TunnelReactor has the channels to the services of helpers.
+    m_pending.emplace_back(ports::Closed{
+        i_channel, base::Error{base::ERROR_CODE_IO, "no helper serves this"},
+        std::nullopt});
+    return;
+  }
   bool connected = false;
   const auto socket = PollSockets::connectLoopback(m_adbPort, connected);
   if (!socket) {

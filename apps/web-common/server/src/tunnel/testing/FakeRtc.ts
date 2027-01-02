@@ -10,6 +10,7 @@ import type {
   RtcDataChannelInit,
   RtcDataChannelLike,
   RtcPeerConnectionLike,
+  RtcReceiverLike,
 } from '../WebRtcTransport';
 
 export class FakeDataChannel implements RtcDataChannelLike {
@@ -27,6 +28,7 @@ export class FakeDataChannel implements RtcDataChannelLike {
 
   /** Everything the transport sent, as copies. */
   public readonly sent: Uint8Array[] = [];
+  public readonly sentTexts: string[] = [];
   public closeCalls = 0;
   public binaryTypeAtOpen: string | null = null;
   /** Hooks for wiring this channel to a peer. */
@@ -38,9 +40,13 @@ export class FakeDataChannel implements RtcDataChannelLike {
     public readonly init: RtcDataChannelInit,
   ) {}
 
-  public send(data: ArrayBufferLike | ArrayBufferView): void {
+  public send(data: string | ArrayBufferLike | ArrayBufferView): void {
     if (this.readyState !== 'open') {
       throw new Error('FakeDataChannel: send on a channel that is not open');
+    }
+    if (typeof data === 'string') {
+      this.sentTexts.push(data);
+      return;
     }
     const bytes = ArrayBuffer.isView(data)
       ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
@@ -119,7 +125,10 @@ export class FakePeerConnection implements RtcPeerConnectionLike {
   public onicegatheringstatechange: ((event: unknown) => void) | null = null;
   public onconnectionstatechange: ((event: unknown) => void) | null = null;
 
+  /** The one of the session, which is the first one made. */
   public channel: FakeDataChannel | null = null;
+  public readonly channels: FakeDataChannel[] = [];
+  public readonly receivers: RtcReceiverLike[] = [];
   public closeCalls = 0;
 
   constructor(
@@ -131,8 +140,17 @@ export class FakePeerConnection implements RtcPeerConnectionLike {
     label: string,
     init: RtcDataChannelInit,
   ): RtcDataChannelLike {
-    this.channel = new FakeDataChannel(label, init);
-    return this.channel;
+    const channel = new FakeDataChannel(label, init);
+    this.channel ??= channel;
+    this.channels.push(channel);
+    return channel;
+  }
+
+  public addTransceiver(): {receiver: RtcReceiverLike} {
+    const track = {id: `track ${this.receivers.length}`} as MediaStreamTrack;
+    const receiver = {track, jitterBufferTarget: null};
+    this.receivers.push(receiver);
+    return {receiver};
   }
 
   public async createOffer(): Promise<{type?: string; sdp?: string}> {
@@ -159,7 +177,7 @@ export class FakePeerConnection implements RtcPeerConnectionLike {
   }): Promise<void> {
     this.remoteDescription = description;
     if (this.options.autoOpen) {
-      queueMicrotask(() => this.channel?.open());
+      queueMicrotask(() => this.channels.forEach((channel) => channel.open()));
     }
   }
 

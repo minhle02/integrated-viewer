@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -23,6 +24,17 @@ struct ChannelKey {
 
 // Where a channel goes: the adb server of this machine.
 struct AdbServer {};
+
+// Where a channel goes: a service of the helper that Reactor::serveFrom names
+// for it. Each send is one message of the service, and each Received has one:
+// only the two ends know what is in it. Opened says only that there is a
+// helper. Reading cannot be paused, and Sent does not come.
+struct HelperService {
+  // The services that the app has.
+  static constexpr std::string_view MIRROR = "mirror";
+
+  std::string name;
+};
 
 // Where a channel goes: a new process of a program of this machine. What the
 // channel sends goes to the process's input. Its output and its errors come in
@@ -43,7 +55,7 @@ struct Process {
   bool ownGroup = false;
 };
 
-using Endpoint = std::variant<AdbServer, Process>;
+using Endpoint = std::variant<AdbServer, Process, HelperService>;
 
 // The channel is open: bytes can be sent, and bytes come in.
 struct Opened {
@@ -57,7 +69,7 @@ struct Received {
   // Of the error output of a process with separateErrors. Each output is in
   // order; the two are not in order with each other.
   bool errors = false;
-  // Not bytes of the output: what a helper that serves adb says of its source.
+  // Not bytes of the output: what a helper that serves says of its source.
   // bytes is then one byte, 1 for connected. See Reactor::serveAdbFrom.
   bool sourceStatus = false;
 };
@@ -124,6 +136,11 @@ class Reactor : public base::Waiter {
   // output is the reactor's from now on; its errors and its end still come to
   // the sink.
   virtual void serveAdbFrom(ChannelKey /*i_helper*/) {}
+  // The same for the channels to a HelperService of this name. One helper can
+  // serve adb and several services. None: no helper serves it. Each open
+  // channel to the service closes, with Closed, unless its helper stays.
+  virtual void serveFrom(const std::string& /*i_service*/,
+                         std::optional<ChannelKey> /*i_helper*/) {}
 };
 
 }  // namespace iv::ports

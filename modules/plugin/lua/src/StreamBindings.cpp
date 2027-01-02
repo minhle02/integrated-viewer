@@ -32,6 +32,9 @@ struct StreamHandle {
   StreamChannel channel = STREAM_CHANNEL_STDOUT;
   bool socket = false;  // a reader that is a socket: it writes too
   bool owner = false;   // its collection closes the stream
+  // The stream of a helper that the app has now. None: it ended, or the app
+  // has none.
+  std::weak_ptr<DeviceStream> given;
 };
 
 StreamHandle* handleOf(lua_State* const o_lua, const int32_t i_index) {
@@ -384,10 +387,18 @@ int helperReadExactly(lua_State* const o_lua) {
   return lua_yieldk(o_lua, 0, 0, again<helperReadExactly>);
 }
 
-// h:running(): true until the helper ends.
+// h:running(): true until the helper ends. It also works when the app has the
+// helper, so that connect knows whether it can give it again.
 int helperRunning(lua_State* const o_lua) {
-  const StreamHandle& handle = handleAt(o_lua, 1, "h:running");
-  lua_pushboolean(o_lua, handle.stream->phase() != STREAM_PHASE_ENDED ? 1 : 0);
+  const auto* const handle =
+      static_cast<StreamHandle*>(luaL_testudata(o_lua, 1, HELPER_TYPE));
+  if (handle == nullptr) {
+    fail("h:running works on a helper");
+  }
+  const std::shared_ptr<DeviceStream> stream =
+      handle->stream ? handle->stream : handle->given.lock();
+  const bool running = stream && stream->phase() != STREAM_PHASE_ENDED;
+  lua_pushboolean(o_lua, running ? 1 : 0);
   return 1;
 }
 
@@ -530,7 +541,15 @@ std::shared_ptr<DeviceStream> StreamBindings::takeHelper(
   }
   logLastErrors(o_lua, i_index);
   handle->owner = false;
+  handle->given = handle->stream;
   return std::exchange(handle->stream, nullptr);
+}
+
+std::shared_ptr<DeviceStream> StreamBindings::givenHelper(
+    lua_State* const o_lua, const int32_t i_index) {
+  const auto* const handle =
+      static_cast<StreamHandle*>(luaL_testudata(o_lua, i_index, HELPER_TYPE));
+  return handle != nullptr ? handle->given.lock() : nullptr;
 }
 
 int StreamBindings::waitOpened(lua_State* const o_lua) { return opened(o_lua); }

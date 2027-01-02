@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 
 #include "iv/adbdevicejobs/JobStream.h"
@@ -34,12 +35,17 @@ class HelperHub final : public ProcessHelpers {
   std::shared_ptr<DeviceStream> spawn(ProcessRequest i_request) override;
   void useAdb(bool i_remote) override;
   bool serveAdb(const DeviceStream& i_stream) override;
+  bool serveMirrors(const DeviceStream& i_stream) override;
+  void dropMirrors() override;
   bool adbConnected(const DeviceStream& i_stream) const override;
 
  private:
   // Gives the news to the streams. On the loop's thread.
   void publish();
   std::shared_ptr<adbdevicejobs::JobStream> streamOf(uint32_t i_helper);
+  // The helper of the stream, with all that was written to it on its way.
+  // Nothing if it ended.
+  std::optional<uint32_t> flushed(const DeviceStream& i_stream);
 
   io::Router& m_router;
   std::function<void()> m_wake;

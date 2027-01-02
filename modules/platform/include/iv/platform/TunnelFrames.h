@@ -11,8 +11,8 @@
 
 namespace iv::platform {
 
-// The messages between the app and the helper of a remote ADB source: the
-// members of the union of schema/tunnel.fbs, in its order.
+// The messages between the app and a helper: the members of the union of
+// schema/tunnel.fbs, in its order.
 enum TunnelKind : uint8_t {
   TUNNEL_KIND_NONE = 0,
   // From the app.
@@ -27,6 +27,9 @@ enum TunnelKind : uint8_t {
   TUNNEL_KIND_DATA,
   TUNNEL_KIND_FAILED,
   TUNNEL_KIND_STATUS,  // of channel 0
+  // Of a service.
+  TUNNEL_KIND_OPEN_SERVICE,  // from the app
+  TUNNEL_KIND_PAYLOAD,       // from both
   TUNNEL_KIND_MAX,
 };
 
@@ -40,8 +43,9 @@ enum TunnelSender : uint8_t {
 struct TunnelFrame {
   TunnelKind kind = TUNNEL_KIND_NONE;
   uint32_t channel = 0U;
-  // The one value of the message: the bytes of WRITE and DATA, the text of
-  // FAILED, the number of RECEIVE (see number), one byte of STATUS.
+  // The one value of the message: the bytes of WRITE, DATA and PAYLOAD, the
+  // text of FAILED and OPEN_SERVICE, the number of RECEIVE (see number), one
+  // byte of STATUS.
   std::vector<std::byte> payload;
 };
 

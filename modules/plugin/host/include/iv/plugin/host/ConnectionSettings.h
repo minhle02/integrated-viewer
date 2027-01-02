@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -8,9 +9,9 @@
 
 namespace iv::plugin {
 
-// The ADB source that the user picked, and where it is kept: the key source of
-// the section connection. It is the only part of the app that knows the names
-// of its section and key.
+// The ADB source and the mirror source that the user picked, and where they are
+// kept: the keys source and mirror of the section connection. It is the only
+// part of the app that knows the names of its section and key.
 class ConnectionSettings {
  public:
   static constexpr int64_t VERSION = 1;
@@ -23,6 +24,15 @@ class ConnectionSettings {
 
   // Keeps the source. LOCAL removes the key.
   static void writeSource(kvstorage::Store& o_store, std::string_view i_source);
+
+  // The kept mirror source. Nothing if the user picked none: the default of
+  // the window then counts.
+  static std::optional<std::string> readMirror(const kvstorage::Store* i_store);
+
+  // Keeps the mirror source, also if it is the default: a site can change its
+  // default later. An empty i_mirror removes the key.
+  static void writeMirror(kvstorage::Store& o_store,
+                          const std::optional<std::string>& i_mirror);
 };
 
 }  // namespace iv::plugin

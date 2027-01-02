@@ -11,6 +11,7 @@ This guide tells you how to add the web viewer to your site. The viewer is a sta
 | Local files only | Nothing. [Serve the files](#1-serve-the-viewer) |
 | Devices, over your own connection | [`IvAdbHost` and `IvAdbStream`](#3-your-own-connection-ivadbhost-and-ivadbstream), and a relay on your server |
 | Devices, with a PacketMux backend like ours | [A `SessionManagerConfig`](#4-a-packetmux-backend-sessionmanagerconfig): your addresses and your token |
+| One scrcpy on the device for all viewers | [`IvMirrorHost`](#6-a-shared-mirror-ivmirrorhost), and a backend that runs scrcpy |
 | Devices, with PacketMux over another kind of connection | [A PacketMux `Transport`](#5-packetmux-over-your-own-connection-transport) |
 
 **PacketMux** is the session protocol that our backend uses. A **relay** is the part of your server that passes bytes between the page and the ADB server.
@@ -208,7 +209,12 @@ const config: SessionManagerConfig = {
   mode: 'webrtc', // or 'websocket'
 };
 
-window.ivAdbHost ??= createAdbHost(window, () => new SessionManager(config));
+const {adb, mirror} = createHosts(
+  window,
+  (rtcExtension) => new SessionManager({...config, rtcExtension}),
+);
+window.ivAdbHost ??= adb;
+window.ivMirrorHost ??= mirror; // only if your backend has section 6.2
 ```
 
 ```sh
@@ -282,7 +288,50 @@ private async dial(sessionId: string): Promise<Transport> {
 
 Keep `SessionManager`. It reconnects. It starts a new session if the server forgets the old one. `AdbHost` stays as it is.
 
-## 6. Check it
+## 6. A shared mirror: `IvMirrorHost`
+
+This section tells you how to run one scrcpy for all viewers of a device. It is optional, and it is only for `integrated-web`.
+
+Without it, each viewer starts a scrcpy of its own through `ivAdbHost`. Many of them can stop a device. With it, your backend runs scrcpy one time for each display, and gives its video to all viewers.
+
+Set `window.ivMirrorHost` while the module loads, as you do for `window.ivAdbHost`. The user then picks the mirror source on the Settings page. Set `isDefault` to true to make yours the default. The contract is in [IvMirrorHost.ts](../../apps/web-common/server/src/IvMirrorHost.ts), and the rules for the host are in [the design](../features/shared-mirror/DESIGN.md#21-rules).
+
+**Use WebRTC, with the video on a media track.** WebRTC goes direct to your backend, also where HTTP goes through a proxy that is far away. You can give H.264 packets from a WebSocket to `packet`, but we strongly discourage it.
+
+### 6.1 Rules for your backend
+
+| Rule | Why |
+|---|---|
+| Run one scrcpy for each pair of serial and display. Stop it after the last viewer leaves | This is the purpose |
+| Use scrcpy 4.1, as the viewer does | Version 3.1 does not notice a rotation on new versions of Android |
+| Send the H.264 of scrcpy as it is. Do not encode it again | It costs time and quality |
+| Put SPS and PPS in front of each key frame | A viewer can start at any key frame |
+| Give a new viewer the last key frame and all packets after it, or ask scrcpy for a new video | A still screen sends no packets. The viewer would show nothing |
+| Ask scrcpy for a key frame each second, and start at 8 Mbit/s | A viewer that lost a packet recovers in 1 s. A very large key frame is easy to lose |
+| Give each finger of each viewer its own pointer id | All viewers send the same ids |
+| When a viewer leaves, lift its fingers and its keys | Otherwise the device keeps them down |
+| After a rotation, ignore a touch that has the old video size, except an `up` | The point is wrong, but the finger must go up |
+| Check who the viewer is | The input controls the device |
+| Limit the speed of ADB while a mirror runs, below the speed of the connection | A large file copy slows the touches and the video |
+
+### 6.2 Our messages
+
+Our [MirrorHost.ts](../../apps/web-common/server/src/tunnel/MirrorHost.ts) works with a backend that has these parts. With another backend, write your own `IvMirrorHost`.
+
+- The offer of section 4 has two video media lines, `recvonly`. Answer with H.264 on `sendonly` tracks. Line 0 and line 1 are the values of `track`.
+- There is a second data channel. Its label is `mirror`. It is negotiated, has id 1, and is ordered.
+- Each message on it is a JSON text. `id` is a number that the viewer picks, and the answers have the same one.
+
+| From the viewer | Answer |
+|---|---|
+| `{type: "displays", id, serial}` | `{type: "displays", id, displays}`, or `{type: "failed", id, reason}` |
+| `{type: "open", id, track, serial, displayId}` | `{type: "started", id, deviceName, width, height}`, then the video |
+| `{type: "input", id, input}`, where `input` is an `IvInput` | None |
+| `{type: "close", id}` | None |
+
+The backend also sends `{type: "sized", id, width, height}` when the video has a new size, and `{type: "stopped", id, reason}` when the mirror is over.
+
+## 7. Check it
 
 This section tells you how to test the connection in the browser.
 
@@ -305,9 +354,11 @@ Then follow the [checklist](../development.md).
 | No device controls | `ivAdbHost` was not set before the viewer started. Look for "No devices" in the console |
 | "adb not reachable" | `open` rejects, or the connection ends. The status line says why |
 | The device list never arrives | `open` or `read` ignores its signal |
+| No choice of the mirror source in Settings | `ivMirrorHost` was not set before the viewer started |
+| "the shared mirror needs WebRTC…" | The session uses the WebSocket. Look for "WebRTC unavailable" in the console, which has the reason |
 | "the host did not take the data in time" | `write` took more than 10 s, or never settled |
 
-## 7. What the viewer stores
+## 8. What the viewer stores
 
 This section describes the files that the viewer writes to the browser.
 

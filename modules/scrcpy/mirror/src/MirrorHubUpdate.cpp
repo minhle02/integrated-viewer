@@ -93,7 +93,7 @@ mvu::Step<MirrorHubState, MirrorHubUpdate::Out> MirrorHubUpdate::apply(
             onTimer(i_state, i_fired, out);
           },
           [&](const HubJoin& i_join) {
-            i_state.mirrors[i_join.mirror].decoder = i_join.decoder;
+            i_state.mirrors[i_join.mirror].video = DecodeQueue(i_join.decoder);
           },
           [&](const HubLeave& i_leave) { leave(i_state, i_leave.mirror, out); },
           [&](HubStart& i_start) {

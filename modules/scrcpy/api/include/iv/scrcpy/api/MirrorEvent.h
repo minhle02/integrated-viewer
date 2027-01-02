@@ -11,10 +11,12 @@
 
 namespace iv::scrcpy {
 
-// The steps of a start that take time.
+// The steps of a start that take time. The built-in mirror has the first two,
+// and a shared mirror only the last.
 enum MirrorStep : uint8_t {
   MIRROR_STEP_PUSHING = 0,  // the server file is copied to the device
   MIRROR_STEP_STARTING,     // the server starts, and the channels connect
+  MIRROR_STEP_JOINING,      // a backend gives the mirror that it runs
   MIRROR_STEP_MAX,
 };
 

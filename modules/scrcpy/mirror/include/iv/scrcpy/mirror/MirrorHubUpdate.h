@@ -16,7 +16,6 @@
 #include "iv/io/Reply.h"
 #include "iv/mvu/Step.h"
 #include "iv/ports/Reactor.h"
-#include "iv/ports/VideoPacket.h"
 #include "iv/ports/VideoSink.h"
 #include "iv/scrcpy/api/MirrorEvent.h"
 #include "iv/scrcpy/api/MirrorRequest.h"
@@ -26,6 +25,7 @@
 #include "iv/scrcpy/core/ServerLog.h"
 #include "iv/scrcpy/core/SpsReader.h"
 #include "iv/scrcpy/core/StreamIntro.h"
+#include "iv/scrcpy/mirror/DecodeQueue.h"
 #include "iv/scrcpy/mirror/MirrorTimes.h"
 
 namespace iv::scrcpy {
@@ -141,9 +141,7 @@ struct HubRun {
   uint32_t height = 0U;
   bool started = false;
   std::vector<std::byte> early;  // of the video, before the control is open
-  std::deque<ports::VideoPacket> waiting;  // for the decoder
-  bool skipToKey = false;       // packets were dropped: wait for a key frame
-  uint32_t controlQueued = 0U;  // messages that are not written yet
+  uint32_t controlQueued = 0U;   // messages that are not written yet
 };
 
 // The list of displays that runs.
@@ -155,9 +153,7 @@ struct HubListing {
 };
 
 struct HubMirror {
-  ports::VideoSink* decoder = nullptr;  // none: no start can work
-  bool decoderOut = false;              // a DecodeTask has it
-  bool resetDue = false;                // a run ended while the decoder was out
+  DecodeQueue video;  // with no decoder, no start can work
   std::optional<HubRun> run;
   std::optional<HubListing> listing;
 };
@@ -181,8 +177,8 @@ struct MirrorHubState {
 // channel, then its control channel. One run at a time does this, as the
 // server file has one place on the device. The video goes to the mirror's
 // decoder in a DecodeTask on the CPU pool, one at a time, with the packets
-// that waited. When more than MOST_WAITING_PACKETS wait, the hub drops them up
-// to the last key frame, or all of them, and asks the server for a new video.
+// that waited (see DecodeQueue). When it drops all of them, the hub asks the
+// server for a new video.
 class MirrorHubUpdate {
  public:
   using State = MirrorHubState;
@@ -203,8 +199,6 @@ class MirrorHubUpdate {
   // A listing has one channel, base, and one timer, base + 1.
   static constexpr uint32_t WORK_NUMBERS = 2U;
 
-  // Packets that may wait for the decoder.
-  static constexpr size_t MOST_WAITING_PACKETS = 30U;
   // Control messages that may wait to be written. More are dropped.
   static constexpr uint32_t LARGEST_QUEUE = 4096U;
 

@@ -158,6 +158,14 @@ void Router::perform(const uint32_t i_feature, Effect i_effect) {
               m_reactor.serveAdbFrom(keyOf(*open));
             }
           },
+          [&](const ServeService& i_serve) {
+            if (!i_serve.channel) {
+              m_reactor.serveFrom(i_serve.service, std::nullopt);
+            } else if (const OpenChannel* const open =
+                           findLocal(i_feature, *i_serve.channel)) {
+              m_reactor.serveFrom(i_serve.service, keyOf(*open));
+            }
+          },
           [&](Submit& i_submit) {
             ports::Executor& executor = i_submit.on == EXECUTOR_ROLE_FILE
                                             ? m_executors.file

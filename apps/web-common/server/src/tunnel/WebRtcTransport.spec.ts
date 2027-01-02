@@ -407,3 +407,45 @@ describe('WebRtcTransport: the PacketMux Transport contract', () => {
     runTransportCheck(name, pair),
   );
 });
+
+describe('WebRtcTransport: an extension', () => {
+  async function extended(
+    options: Parameters<typeof fakeRtc>[0],
+  ): Promise<{rtc: FakeRtcHarness; over: () => number; transport: unknown}> {
+    const rtc = fakeRtc(options);
+    let over = 0;
+    const transport = await WebRtcTransport.connect({
+      offerUrl: OFFER_URL,
+      sessionId: 'sess-1',
+      createPeerConnection: rtc.createPeerConnection,
+      extension: (pc) => {
+        expect(rtc.last().localDescription).toBeNull();
+        pc.addTransceiver('video', {direction: 'recvonly'});
+        return () => void ++over;
+      },
+      fetch: fakeSignalling(() => ({status: 200})).fetch,
+    }).catch((error: unknown) => error);
+    return {rtc, over: () => over, transport};
+  }
+
+  it('adds to the connection before the offer, and hears when it is lost', async () => {
+    const {rtc, over} = await extended({autoGather: true, autoOpen: true});
+    expect(rtc.last().receivers).toHaveLength(1);
+    expect(over()).toBe(0);
+    rtc.last().setConnectionState('disconnected');
+    expect(over()).toBeGreaterThan(0);
+    expect(rtc.last().closeCalls).toBeGreaterThan(0);
+  });
+
+  it('hears when the connection is closed from here', async () => {
+    const {over, transport} = await extended({autoGather: true, autoOpen: true});
+    await (transport as WebRtcTransport).close();
+    expect(over()).toBeGreaterThan(0);
+  });
+
+  it('hears when the connection never came', async () => {
+    const {over, transport} = await extended({failOffer: true});
+    expect(transport).toBeInstanceOf(RtcError);
+    expect(over()).toBe(1);
+  });
+});

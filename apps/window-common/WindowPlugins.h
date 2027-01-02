@@ -77,6 +77,12 @@ class WindowPlugins {
 
   // The parts of the app, such as Appearance, before those of the plugins.
   void setAppParts(std::vector<options::OptionPart> i_parts);
+  // More entries of the part Connection, after the ADB source. They are asked
+  // for at each build of the catalog. Call it before setAppParts.
+  void setConnectionEntries(
+      std::function<std::vector<options::OptionEntry>()> i_entries) {
+    m_connectionEntries = std::move(i_entries);
+  }
   size_t appPartCount() const { return m_shownAppParts; }
 
   // The parts of the settings page. An entry of a plugin finds the plugin by
@@ -126,6 +132,7 @@ class WindowPlugins {
   WindowFieldSuggester m_fieldSuggester;
   WindowLogcatPanels m_logcatPanels;
   std::vector<options::OptionPart> m_appParts;
+  std::function<std::vector<options::OptionEntry>()> m_connectionEntries;
   // m_appParts, and the part Connection if there is one.
   size_t m_shownAppParts = 0U;
   options::OptionCatalog m_catalog;

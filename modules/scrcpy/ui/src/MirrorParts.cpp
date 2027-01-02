@@ -65,6 +65,17 @@ void centered(const std::string_view i_text, const ui::TextKind i_kind,
 void placeholder(const MirrorState& i_state, const std::string_view i_idleNote,
                  const ui::Look& i_look,
                  const mvu::Dispatch<MirrorMsg>& i_dispatch) {
+  if (std::holds_alternative<MirrorJoining>(i_state.phase)) {
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 space = ImGui::GetContentRegionAvail();
+    centered(std::format("{}  Joining the mirror of {}", ICON_LOADER,
+                         i_state.chosen.value_or(std::string())),
+             ui::TEXT_KIND_NORMAL,
+             at.y + std::max(0.0F, (space.y - ui::CONTROL_HEIGHT) / 2.0F),
+             i_look);
+    ImGui::Dummy(space);
+    return;
+  }
   const bool pushing = std::holds_alternative<MirrorPushing>(i_state.phase);
   const bool starting = std::holds_alternative<MirrorStarting>(i_state.phase);
   if (pushing || starting || MirrorParts::isRunning(i_state)) {

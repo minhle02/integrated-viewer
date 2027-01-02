@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,10 +23,20 @@ struct RailPageSpec {
   std::optional<FunctionRef> onHide;
 };
 
-// A remote source of ADB, from plugin.registerAdbSource.
-struct AdbSourceSpec {
+// What a helper can serve for the app.
+enum HelperSource : uint8_t {
+  HELPER_SOURCE_ADB = 0,  // from plugin.registerAdbSource
+  HELPER_SOURCE_MIRROR,   // from plugin.registerMirrorSource
+  HELPER_SOURCE_MAX,
+};
+
+// A source of one of these, whose connect gives the helper.
+struct HelperSourceSpec {
   std::string id;     // unique in the plugin
   std::string title;  // the choice on the settings page
+  // Of a mirror source: the id of the ADB source of the plugin that the app
+  // picks with it. Empty: none.
+  std::string adbSource;
 };
 
 // The section of the plugin in the tab Plugins of the Logcat page, from
@@ -39,8 +51,9 @@ struct Registry {
   std::vector<options::OptionSpec> options;
   // In the order of the calls: the rail shows them so.
   std::vector<RailPageSpec> railPages;
-  // In the order of the calls: the settings page shows them so.
-  std::vector<AdbSourceSpec> adbSources;
+  // By HelperSource, in the order of the calls: the settings page shows them
+  // so.
+  std::array<std::vector<HelperSourceSpec>, HELPER_SOURCE_MAX> helperSources;
   // From plugin.registerLogcatPainter and registerLogcatQueryPainter.
   std::optional<FunctionRef> logPainter;
   std::optional<FunctionRef> logQueryPainter;

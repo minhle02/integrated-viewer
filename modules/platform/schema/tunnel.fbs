@@ -1,6 +1,6 @@
-// The messages between the app and the helper of a remote ADB source, on the
-// helper's input and output. Each one comes after its length, a u32,
-// little-endian. See docs/features/remote-adb/DESIGN.md.
+// The messages between the app and a helper, on the helper's input and output.
+// Each one comes after its length, a u32, little-endian. See
+// docs/features/remote-adb/DESIGN.md.
 //
 // A table only ever gets new fields at its end, and the union new members at
 // its end. A side ignores a member that it does not know.
@@ -23,9 +23,15 @@ table Data { data: [ubyte]; }        // no bytes: the connection ended
 table Failed { reason: string; }
 table Status { connected: bool; }    // of channel 0
 
+// A channel can go to a service of the helper, and not to its adb server. The
+// service has messages of its own, which the tunnel does not know.
+table OpenService { service: string (required); }  // from the app, in place of Open
+table Payload { data: [ubyte] (required); }  // from both: one message of the service
+
 union Body {
   Hello, Open, Write, Receive, Close,
-  Opened, Written, Data, Failed, Status
+  Opened, Written, Data, Failed, Status,
+  OpenService, Payload
 }
 
 table Message {

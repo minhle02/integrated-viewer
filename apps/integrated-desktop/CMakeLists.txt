@@ -15,6 +15,7 @@ target_link_libraries(iv_integrated_desktop PRIVATE
   iv_openh264
   iv_platform
   iv_scrcpy_mirror
+  iv_scrcpy_shared
   iv_scrcpy_ui
   iv_terminal_session
   iv_terminal_ui
