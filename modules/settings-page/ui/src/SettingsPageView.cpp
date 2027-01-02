@@ -51,6 +51,9 @@ constexpr float ROW_HEIGHT = 40.0F;
 constexpr float NODE_HEIGHT = 26.0F;
 constexpr float NODE_ARROW_WIDTH = 18.0F;
 constexpr float LOG_HEIGHT = 180.0F;
+// How far under the top of the list a part can start and still be the part at
+// the top. A jump to a part leaves the space above the part in view.
+constexpr float TOP_REACH = 40.0F;
 // The columns of a plugin row: dot, title, name, then the state, which takes
 // the rest but for the log button and the switch.
 constexpr float TITLE_AT = 30.0F;
@@ -111,14 +114,13 @@ std::string clockText(const std::chrono::system_clock::time_point i_time) {
                      parts.tm_sec, milliseconds);
 }
 
-// The id of the part whose top is the last one above the top of the list.
+// The id of the last part that starts at the top of the list or above it.
 std::string partAtTop(const SettingsPageMemory& i_memory, const float i_scroll,
                       const std::vector<std::string>& i_order) {
   std::string found = i_order.empty() ? std::string() : i_order.front();
   for (const std::string& id : i_order) {
     const auto top = i_memory.partTops.find(id);
-    if (top != i_memory.partTops.end() &&
-        top->second <= i_scroll + ui::SPACING_8) {
+    if (top != i_memory.partTops.end() && top->second <= i_scroll + TOP_REACH) {
       found = id;
     }
   }
@@ -147,7 +149,7 @@ class PageDraw {
     ImGui::EndChild();
     ImGui::SameLine(0.0F, 0.0F);
     ImGui::BeginChild("settings-list", ImVec2(0.0F, height));
-    m_listScroll = ImGui::GetScrollY();
+    followScroll();
     ImGui::Indent(ui::SPACING_24);
     ImGui::Dummy(ImVec2(0.0F, ui::SPACING_12));
     drawList();
@@ -175,6 +177,27 @@ class PageDraw {
     return CONFIGURATION_WORDS.contains(search);
   }
 
+  // Keeps the scroll for the tree. A scroll that is not the jump of a click
+  // in the tree ends the mark of that click.
+  void followScroll() {
+    const float scroll = ImGui::GetScrollY();
+    if (scroll != m_memory.listScroll && !m_memory.jumping) {
+      m_memory.picked.reset();
+    }
+    m_memory.jumping = false;
+    m_memory.listScroll = scroll;
+  }
+
+  // The part that the tree marks: the one that the user clicked, until the
+  // list scrolls, else the one at the top of the list.
+  std::string markedPart() const {
+    const std::vector<std::string> order = partOrder();
+    if (m_memory.picked && std::ranges::contains(order, *m_memory.picked)) {
+      return *m_memory.picked;
+    }
+    return partAtTop(m_memory, m_memory.listScroll, order);
+  }
+
   // The search field, and the count of what it found.
   void drawTop() {
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -188,6 +211,7 @@ class PageDraw {
                              .width = SEARCH_WIDTH},
                             m_look);
     if (search.changed) {
+      m_memory.picked.reset();
       m_dispatch.send(SearchEdited{*search.changed});
     }
     if (searching()) {
@@ -232,7 +256,8 @@ class PageDraw {
         ImVec2(at.x + TREE_WIDTH, at.y + height),
         packed(m_look, ui::COLOR_TOKEN_LINE));
     ImGui::Dummy(ImVec2(0.0F, ui::SPACING_8));
-    const std::string marked = partAtTop(m_memory, m_lastScroll, partOrder());
+    m_memory.marked = markedPart();
+    const std::string& marked = m_memory.marked;
     size_t pluginCount = 0U;
     for (const PartMatch& match : m_matches) {
       if (!isAppPart(match.part)) {
@@ -280,11 +305,10 @@ class PageDraw {
     // Else a plugin, under Extensions.
     bool top = false;
     size_t count = 0U;
-    // The part at the top of the list.
     bool marked = false;
   };
 
-  // One row of the tree. A click scrolls the list to the part.
+  // One row of the tree. A click marks the part and scrolls the list to it.
   void drawNode(const TreeNode& i_node) {
     const std::string id(i_node.id);
     ImGui::PushID(id.c_str());
@@ -292,6 +316,7 @@ class PageDraw {
     const ImVec2 size(TREE_WIDTH - 1.0F, NODE_HEIGHT);
     if (ImGui::InvisibleButton("node", size)) {
       m_memory.scrollTo = id;
+      m_memory.picked = id;
     }
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* const list = ImGui::GetWindowDrawList();
@@ -343,6 +368,7 @@ class PageDraw {
     if (m_memory.scrollTo == i_id) {
       ImGui::SetScrollHereY(0.0F);
       m_memory.scrollTo.reset();
+      m_memory.jumping = true;  // the next frame has the new scroll
     }
   }
 
@@ -371,7 +397,6 @@ class PageDraw {
         drawOptions(part, match);
       }
     }
-    m_lastScroll = m_listScroll;
   }
 
   // Export and import of the configuration, each with a button.
@@ -737,8 +762,6 @@ class PageDraw {
   SettingsPageMemory& m_memory;
   const mvu::Dispatch<SettingsPageMsg>& m_dispatch;
   std::vector<PartMatch> m_matches;
-  float m_listScroll = 0.0F;
-  float m_lastScroll = 0.0F;
   std::optional<ConfigurationRequest> m_request;
 };
 

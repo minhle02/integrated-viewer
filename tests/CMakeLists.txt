@@ -508,7 +508,11 @@ if(IV_BUILD_UI)
 
   iv_add_test(iv_settings_page_tests
     SOURCES settings-page/SettingsPageUpdateTest.cpp
-    DEPS iv_settings_page_app)
+            settings-page/SettingsPageViewTest.cpp
+    DEPS iv_settings_page_app iv_settings_page_ui iv_platform iv_ui_kit
+         iv_imgui)
+  target_compile_definitions(iv_settings_page_tests
+    PRIVATE IV_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
 
   iv_add_test(iv_plugin_core_tests
     SOURCES

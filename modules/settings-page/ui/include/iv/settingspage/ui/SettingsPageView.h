@@ -47,12 +47,21 @@ struct SettingsPageInput {
 };
 
 // What the view keeps between frames, and nothing else does: the field that
-// has the keyboard and its text, the part to scroll to, and where the parts
-// and the options were.
+// has the keyboard and its text, the part to scroll to and the part that the
+// tree marks, and where the parts and the options were.
 struct SettingsPageMemory {
   std::optional<options::OptionId> editing;
   std::string draft;
   std::optional<std::string> scrollTo;
+  // The part that the user clicked in the tree. It keeps the mark until the
+  // list scrolls, as a part near the end cannot come to the top of the list.
+  std::optional<std::string> picked;
+  // The part that the tree marked in the last frame.
+  std::string marked;
+  // The scroll of the list in the last frame, and whether a click in the tree
+  // changes it in the next one.
+  float listScroll = 0.0F;
+  bool jumping = false;
   // The top of each part in the list, as the last frame drew it.
   std::map<std::string, float> partTops;
   // The height of each option, as the last frame drew it.
