@@ -1,5 +1,7 @@
 #include "iv/ui/Dialog.h"
 
+#include <imgui_internal.h>  // whether a dialog is open
+
 #include <cstdint>
 
 #include "Draw.h"
@@ -51,5 +53,7 @@ void Dialog::end() {
   ImGui::PopStyleVar();
   ImGui::EndPopup();
 }
+
+bool Dialog::isOpen() { return ImGui::GetTopMostPopupModal() != nullptr; }
 
 }  // namespace iv::ui

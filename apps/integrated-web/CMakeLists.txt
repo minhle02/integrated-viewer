@@ -5,7 +5,7 @@
 # the captures as downloads as the logcat page does, so their sources are
 # shared.
 add_executable(iv_integrated_web
-  ../logcat-web/WebHost.cpp ../logcat-web/WebSystemCalls.cpp ../logcat-web/WebTempSave.cpp
+  ../logcat-web/WebDrop.cpp ../logcat-web/WebHost.cpp ../logcat-web/WebSystemCalls.cpp ../logcat-web/WebTempSave.cpp
   ../logcat-web/WebVolumes.cpp
   ../web-common/BrowserWorkerHelpers.cpp ../web-common/FetchAssetSource.cpp
   BrowserOverlayPainter.cpp WebScreen.cpp Main.cpp)

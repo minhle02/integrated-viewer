@@ -40,6 +40,8 @@ class Wiring final {
   logcat::Engine& engine() { return *m_engine; }
   // As Host::chooseFiles, but the caller wakes the window for the answer.
   void chooseFiles(logcat::Host::FilesDone i_done);
+  // The files of the user that the engine opens.
+  platform::PickedFiles& picked() { return *m_picked; }
   // Adds the volumes the explorer shows on this page. This object must outlive
   // them.
   void addVolumes(logcat::Volumes& o_volumes);

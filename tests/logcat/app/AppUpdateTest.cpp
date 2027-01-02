@@ -1200,5 +1200,29 @@ TEST_CASE("Sets: filters of older settings move at the start") {
   CHECK_FALSE(state.filters.writeSets);
 }
 
+TEST_CASE("The log takes a drop unless a stream or a load is going on") {
+  AppState state;
+  CHECK(AppUpdate::canDrop(state));  // nothing is open
+
+  SECTION("files") {
+    open(state);
+    CHECK_FALSE(AppUpdate::canDrop(state));
+    SECTION("loaded") { apply(state, ToFiles{FilesFinished{}}); }
+    SECTION("failed") {
+      apply(state, ToFiles{FilesErrored{
+                       std::nullopt, {base::ERROR_CODE_IO, "it is broken"}}});
+    }
+    CHECK(AppUpdate::canDrop(state));
+  }
+  SECTION("a stream") {
+    state.stream.phase = StreamStarting{};
+    CHECK_FALSE(AppUpdate::canDrop(state));
+    state.stream.phase = StreamRunning{};
+    CHECK_FALSE(AppUpdate::canDrop(state));
+    state.stream.phase = StreamStopped{};
+    CHECK(AppUpdate::canDrop(state));
+  }
+}
+
 }  // namespace
 }  // namespace iv::logcat

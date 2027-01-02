@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: drag and drop</title>
+<style>
+  /* Colors are the app's tokens: modules/ui-kit/include/iv/ui/Tokens.h. */
+  .dark  { --table:#181818; --panel:#1f1f1f; --bar:#252525; --raised:#2c2c2c;
+           --line:#343434; --strong:#4d4d4d; --text:#dbdbdb; --dim:#a1a1a1;
+           --faint:#696969; --focus:#74a4cd; --shade:rgba(0,0,0,.55); }
+  .light { --table:#fdfdfd; --panel:#f3f3f3; --bar:#eaeaea; --raised:#ffffff;
+           --line:#dcdcdc; --strong:#bebebe; --text:#242424; --dim:#5d5d5d;
+           --faint:#929292; --focus:#3c7aab; --shade:rgba(0,0,0,.25); }
+  body { margin:0; padding:24px; background:#101010; color:#dbdbdb;
+         font:13px/1.45 -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  h2.step { font-size:13px; margin:0 0 8px; max-width:900px; }
+  p.lead { margin:0 0 20px; color:#a1a1a1; max-width:900px; }
+  .window { position:relative; width:900px; height:340px; margin-bottom:28px;
+            background:var(--panel); border:1px solid var(--line);
+            overflow:hidden; color:var(--text); }
+  .top { height:34px; background:var(--bar); border-bottom:1px solid var(--line);
+         display:flex; align-items:center; padding:0 10px; gap:14px; color:var(--dim); }
+  .side { position:absolute; top:35px; bottom:0; left:0; width:240px;
+          border-right:1px solid var(--line); }
+  .tabs { display:flex; gap:16px; padding:6px 10px; border-bottom:1px solid var(--line);
+          color:var(--dim); }
+  .row { padding:3px 10px; white-space:nowrap; }
+  .in { padding-left:28px; }
+  .row small { float:right; color:var(--faint); }
+  .wrong { color:#d98080; padding:8px 10px; }
+  .tabs b { color:var(--text); font-weight:600; }
+  .table { position:absolute; top:35px; bottom:0; left:241px; right:0; padding:6px 10px;
+           background:var(--table); color:var(--dim); white-space:pre;
+           font:12px/20px ui-monospace, Menlo, Consolas, monospace; overflow:hidden; }
+  .shade { position:absolute; inset:0; background:var(--shade); }
+  .zone { position:absolute; top:35px; bottom:0; left:241px; right:0; }
+  .zone.short { bottom:110px; }
+  .results { position:absolute; bottom:0; left:241px; right:0; height:104px;
+             border-top:4px solid var(--line); background:var(--table);
+             padding:6px 10px; box-sizing:border-box; color:var(--dim); }
+  .sign { position:absolute; inset:0; border:1px solid var(--strong);
+          background:var(--shade); display:flex; align-items:center; justify-content:center; }
+  .sign.over { border:2px solid var(--focus); }
+  .sign div { background:var(--raised); border:1px solid var(--strong);
+              padding:12px 22px; font-size:14px; font-weight:600; }
+  .dialog { position:absolute; left:50%; top:50%; width:460px; box-sizing:border-box;
+            transform:translate(-50%,-50%); background:var(--raised);
+            border:1px solid var(--strong); padding:16px 18px; }
+  .dialog h3 { margin:0 0 8px; font-size:14px; }
+  .dialog p { margin:0 0 8px; color:var(--dim); }
+  .file { display:flex; justify-content:space-between; padding:3px 0; }
+  .file span { color:var(--faint); }
+  .button { display:inline-block; margin:10px 6px 0 0; padding:4px 12px;
+            border:1px solid var(--strong); }
+  .main { background:var(--focus); border-color:var(--focus); color:#fff; }
+  .dark .main { color:#181818; }
+</style>
+</head>
+<body>
+<h1>Drag and drop: open logs</h1>
+<p class="lead">Only the Log panel of the Logcat page accepts a drop: files on desktop and web, folders on desktop only. It accepts them while no stream
+runs, no files load and no dialog is open.</p>
+
+<h2 class="step">1. A drag over the window, not over the Log panel yet: the sign shows where to drop</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side"><div class="tabs"><span>Files</span><b>Filters</b></div></div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout
+01-03 10:15:02.377  9120  9120 W ResourceType: No package identifier</div>
+  <div class="zone"><div class="sign"><div>Drop to open logs</div></div></div>
+</div>
+
+<h2 class="step">2. The drag is over the Log panel: the border is stronger</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side"><div class="tabs"><span>Files</span><b>Filters</b></div></div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout
+01-03 10:15:02.377  9120  9120 W ResourceType: No package identifier</div>
+  <div class="zone"><div class="sign over"><div>Drop to open logs</div></div></div>
+</div>
+
+<h2 class="step">3. The same, in a light theme, with nothing open</h2>
+<div class="window light">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side"><div class="tabs"><span>Files</span><b>Filters</b></div></div>
+  <div class="table"></div>
+  <div class="zone"><div class="sign over"><div>Drop to open logs</div></div></div>
+</div>
+
+<h2 class="step">4. With a search: the results under the log are not part of the panel</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side"><div class="tabs"><span>Files</span><b>Filters</b></div></div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout
+01-03 10:15:02.377  9120  9120 W ResourceType: No package identifier</div>
+  <div class="results">Search results</div>
+  <div class="zone short"><div class="sign over"><div>Drop to open logs</div></div></div>
+</div>
+
+<h2 class="step">5. After the drop: the Open files dialog that the app has today, also for one file</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side"><div class="tabs"><span>Files</span><b>Filters</b></div></div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout
+01-03 10:15:02.377  9120  9120 W ResourceType: No package identifier</div>
+  <div class="shade"></div>
+  <div class="dialog">
+    <h3>Open files</h3>
+    <p>Oldest first. Sorted by name: move any that are out of time order.</p>
+    <div class="file">main-0001.log <span>&uarr; &darr; &times;</span></div>
+    <div class="file">main-0002.log <span>&uarr; &darr; &times;</span></div>
+    <span class="button">Cancel</span><span class="button main">Open</span>
+  </div>
+</div>
+
+<h2 class="step">6. A drag while a stream runs or files load: no sign, and a drop does nothing</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Stop &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side"><div class="tabs"><span>Files</span><b>Filters</b></div></div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout
+01-03 10:15:02.377  9120  9120 W ResourceType: No package identifier</div>
+</div>
+<h2 class="step">7. After a drop of a folder on desktop: a new root in the Files tab, and the log stays</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side">
+    <div class="tabs"><b>Files</b><span>Filters</span></div>
+    <div class="row">&#9656; past-streaming-data</div>
+    <div class="row">&#9662; /Users/me/logs</div>
+    <div class="row in">&#9744; main-0001.log <small>12 MB</small></div>
+    <div class="row in">&#9744; main-0002.log <small>9 MB</small></div>
+  </div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout</div>
+</div>
+
+<h2 class="step">8. After a drop of a folder on the web: the app refuses it, and the log stays</h2>
+<div class="window dark">
+  <div class="top">Open files &nbsp; Quick filter &nbsp; Search</div>
+  <div class="side">
+    <div class="tabs"><b>Files</b><span>Filters</span></div>
+    <div class="wrong">Folders cannot be opened here. Drop the files in the folder instead.</div>
+    <div class="row"><span class="button" style="margin:0">Dismiss</span></div>
+    <div class="row">&#9656; past-streaming-data</div>
+  </div>
+  <div class="table">01-03 10:15:02.118  1204  1310 I ActivityManager: Start proc 9120
+01-03 10:15:02.204  1204  1310 D WindowManager: relayout</div>
+</div>
+</body>
+</html>

@@ -20,6 +20,10 @@ class AppUpdate {
   // Whether the log can open in a new window: it is a stream with its
   // capture, running or stopped.
   static bool canFork(const State& i_state);
+
+  // Whether files and folders may be dropped on the log: no stream starts or
+  // runs, and no files load.
+  static bool canDrop(const State& i_state);
 };
 
 }  // namespace iv::logcat

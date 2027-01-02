@@ -822,4 +822,9 @@ bool AppUpdate::canFork(const AppState& i_state) {
          !i_state.stream.file.path.empty();
 }
 
+bool AppUpdate::canDrop(const AppState& i_state) {
+  return !StreamUpdate::isActive(i_state.stream) &&
+         !std::holds_alternative<FilesLoading>(i_state.files.phase);
+}
+
 }  // namespace iv::logcat

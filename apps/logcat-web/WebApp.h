@@ -16,6 +16,7 @@
 #include "MenuBarEffects.h"
 #include "PluginTempFiles.h"
 #include "WebConfigHost.h"
+#include "WebDrop.h"
 #include "WebHost.h"
 #include "WebVolumes.h"
 #include "WindowLogAccess.h"
@@ -145,6 +146,8 @@ class WebApp {
   apps::WindowLogAccess m_logAccess;
   apps::WebConfigHost m_configHost;
   apps::LogcatShell m_shell;
+  // Files and folders dropped on the log.
+  WebDrop m_drop;
   // The logs that the plugins add.
   apps::WindowLogSources m_logSources;
   apps::WindowSystemAccess m_systemAccess;

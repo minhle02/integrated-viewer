@@ -24,6 +24,7 @@
 #include "ConfigWindow.h"
 #include "CrashReport.h"
 #include "DesktopConfigHost.h"
+#include "DesktopDrop.h"
 #include "DesktopHost.h"
 #include "DesktopMirror.h"
 #include "DesktopSystemCalls.h"
@@ -591,6 +592,13 @@ int32_t run(const Options& i_options) {
       .plugin =
           [&](const PluginPageRef& i_page) { plugins.drawPage(i_page, look); }};
   pages.banner = [&] { config.banner(look); };
+  // Files and folders dropped on the log of the Logcat page.
+  desktop::DesktopDrop drop(
+      screen, pool,
+      [&logcatRuntime](logcat::AppMsg i_msg) {
+        logcatRuntime.dispatch(std::move(i_msg));
+      },
+      [&pageMemory] { pageMemory.sideTab = logcat::SIDE_TAB_EXPLORER; });
   // After a change of the source: what runs stops, then the helper of the
   // source before goes, and only then the new one is asked for its displays.
   const auto followMirrorSource = [&] {
@@ -667,6 +675,7 @@ int32_t run(const Options& i_options) {
       config.asked(*pageAfter.transfer, logcatRuntime.state().filters);
     }
     config.draw(look);
+    drop.draw(pageAfter.dropZone, look);
     if (after.filtersPressed) {
       pageMemory.sideTab = logcat::SIDE_TAB_FILTERS;
     }

@@ -6,6 +6,7 @@
 #include "iv/logcat/app/AppMsg.h"
 #include "iv/logcat/app/AppState.h"
 #include "iv/logcat/ui/CacheCheckDialog.h"
+#include "iv/logcat/ui/DropZone.h"
 #include "iv/logcat/ui/FilterDialog.h"
 #include "iv/logcat/ui/FilterPanel.h"
 #include "iv/logcat/ui/LogPainter.h"
@@ -71,6 +72,8 @@ struct AppViewResult {
   std::optional<double> redrawAfter;
   // The user asked for an import or an export.
   std::optional<FilterTransfer> transfer;
+  // The table of the log, while files and folders may be dropped on it.
+  std::optional<DropZone> dropZone;
 };
 
 // The whole logcat viewer, one form for every app.

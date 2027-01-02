@@ -28,6 +28,20 @@ struct WindowSettings {
   bool fillPage = false;
 };
 
+// A place in the window, in its units.
+struct WindowPlace {
+  float x = 0.0F;
+  float y = 0.0F;
+};
+
+// Files and folders of the system that the user dropped on the window.
+struct WindowDrop {
+  WindowPlace at;
+  std::vector<std::filesystem::path> paths;
+};
+
+class DropCollector;
+
 // The window, its renderer and the Dear ImGui frame. The renderer is SDL's,
 // over the system's own graphics: Metal on macOS, WebGL in a browser. It draws
 // only when there is something new: input, a wake, or a blinking text cursor.
@@ -91,6 +105,17 @@ class Window {
   // the choice was given up. Not in a browser.
   void chooseFolder(FolderChosen i_done);
 
+  using Dropped = std::function<void(WindowDrop)>;
+
+  // Calls i_dropped on this thread, during a later frame() and before it draws,
+  // for each drop of files or folders. Empty: for none. In a browser it is not
+  // called: see platform::BrowserFileDrop.
+  void onDrop(Dropped i_dropped);
+
+  // Where something from outside is dragged over the window, or nothing while
+  // nothing is. The system does not say what it is. Not in a browser.
+  std::optional<WindowPlace> dragAt() const;
+
   // Hands a task to this thread, which runs it during a later frame(), and
   // wakes the window. The function it returns may be called from any thread,
   // and after the window is gone, when the task is dropped.
@@ -116,7 +141,7 @@ class Window {
   // after the window is gone finds somewhere to go.
   struct Inbox;
 
-  Window() = default;
+  Window();
 
   std::expected<void, base::Error> open(const WindowSettings& i_settings);
   // What differs by platform, in WindowDesktop.cpp and web/WindowWeb.cpp.
@@ -149,6 +174,8 @@ class Window {
   // What the input method is composing, as UTF-8.
   std::string m_composition;
   std::shared_ptr<Inbox> m_inbox;
+  std::unique_ptr<DropCollector> m_drag;
+  Dropped m_dropped;
   std::optional<uint32_t> m_redrawWithin;
   // In a browser, which cannot sleep: when to draw even if nothing happens, and
   // when a frame was last drawn, both in SDL's milliseconds.

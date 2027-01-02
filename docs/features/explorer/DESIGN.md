@@ -154,7 +154,7 @@ classDiagram
 | The captures volume, for all apps | [CaptureVolume.h](../../../apps/common/CaptureVolume.h), [CaptureListing](../../../apps/common/CaptureListing.h), [CaptureDeletion](../../../apps/common/CaptureDeletion.h) |
 | The volumes of each app | [DesktopVolumes.cpp](../../../apps/desktop-common/DesktopVolumes.cpp), [WebVolumes.cpp](../../../apps/logcat-web/WebVolumes.cpp) |
 
-**Messages** are the inputs to the explorer: `ExplorerStarted`, `FolderPressed`, `FolderChosen`, `RootRemoved`, `FolderToggled`, `FileTicked`, `FolderTicked`, `FileOpened`, `Refreshed`, `OpenPressed`, `SaveTickedPressed`, `FolderListed`, `CacheDeletePressed`, `CacheDeleteConfirmed`, `CacheDeleteCancelled`, `CacheDeleted`, `ExplorerProblemDismissed`, `DeletePressed`, `CapturesDeleteConfirmed`, `CapturesDeleteCancelled`, `CapturesDeleted`, `ExplorerBusyChanged`.
+**Messages** are the inputs to the explorer: `ExplorerStarted`, `FolderPressed`, `FolderChosen`, `FoldersDropped`, `RootRemoved`, `FolderToggled`, `FileTicked`, `FolderTicked`, `FileOpened`, `Refreshed`, `OpenPressed`, `SaveTickedPressed`, `FolderListed`, `CacheDeletePressed`, `CacheDeleteConfirmed`, `CacheDeleteCancelled`, `CacheDeleted`, `ExplorerProblemDismissed`, `DeletePressed`, `CapturesDeleteConfirmed`, `CapturesDeleteCancelled`, `CapturesDeleted`, `ExplorerBusyChanged`.
 
 **Outs** are the requests that the explorer sends to its parent: `FolderChoiceWanted`, `FolderListWanted`, `ExplorerOpenWanted`, `CacheDeleteWanted`, `CapturesDeleteWanted`, `ExplorerSaveWanted`. `AppUpdate` turns each out into a `Cmd`, or into a message for another feature.
 

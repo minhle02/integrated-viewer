@@ -351,8 +351,9 @@ class Viewer {
                                           m_look, m_bar.dispatcher());
       } else {
         ui::FullWindow::begin("viewer");
-        AppView::fill(m_runtime.state(), m_look, m_memory,
-                      m_runtime.dispatcher());
+        m_dropZone = AppView::fill(m_runtime.state(), m_look, m_memory,
+                                   m_runtime.dispatcher())
+                         .dropZone;
         ui::FullWindow::end();
       }
       ImGui::EndFrame();
@@ -515,6 +516,8 @@ class Viewer {
   MemoryTempFileStore& captures() { return m_captures; }
   const AppState& state() const { return m_runtime.state(); }
   const AppViewMemory& memory() const { return m_memory; }
+  // Of the last frame.
+  const std::optional<DropZone>& dropZone() const { return m_dropZone; }
   // For the full view and for the widget. Null takes it away.
   void suggestFrom(FieldSuggester* const i_suggester) {
     m_memory.suggester = i_suggester;
@@ -601,6 +604,7 @@ class Viewer {
   AppViewMemory m_memory;
   Shown m_shown;
   LogcatWidgetMemory m_widgetMemory;
+  std::optional<DropZone> m_dropZone;
   LogcatWidgetResult m_after;
   uint32_t m_fullViews = 0U;
   uint32_t m_filterViews = 0U;
@@ -2315,6 +2319,31 @@ TEST_CASE("Window: a change of device during a stream asks first") {
     REQUIRE(StreamUpdate::isActive(viewer.state().stream));
     CHECK(viewer.state().stream.serial == "xyz");
   }
+}
+
+TEST_CASE("UI: files are dropped on the log, and not on the search results") {
+  const Log log;
+  Viewer viewer;
+  const DropPoint row{FIRST_ROW.x, FIRST_ROW.y};
+  const DropPoint result{FIRST_RESULT.x, FIRST_RESULT.y};
+  // With nothing open, the log takes all the height.
+  CHECK(testsupport::Required::of(viewer.dropZone()).contains(row));
+  CHECK(testsupport::Required::of(viewer.dropZone()).contains(result));
+  CHECK_FALSE(testsupport::Required::of(viewer.dropZone())
+                  .contains({OPEN_FILES.x, OPEN_FILES.y}));
+  CHECK_FALSE(testsupport::Required::of(viewer.dropZone())
+                  .contains({ADD_FILTER.x, ADD_FILTER.y}));
+
+  REQUIRE(viewer.open(log));
+  REQUIRE(viewer.shows(LINES));
+  viewer.click(SEARCH_FIELD);
+  viewer.type("line");
+  viewer.press(ImGuiKey_Enter);
+  REQUIRE(viewer.until([](const AppState& i_state) {
+    return i_state.search.results.rowCount == LINES;
+  }));
+  CHECK(testsupport::Required::of(viewer.dropZone()).contains(row));
+  CHECK_FALSE(testsupport::Required::of(viewer.dropZone()).contains(result));
 }
 
 }  // namespace iv::logcat

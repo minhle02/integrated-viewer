@@ -153,9 +153,11 @@ std::optional<FilterTransfer> sidePanel(const AppState& i_state,
 }
 
 // The log, and under it the search results with all the width, only while
-// there is a search. Whether a table needs another frame.
+// there is a search. Whether a table needs another frame. o_log is where the
+// log is.
 bool mainArea(const AppState& i_state, const ui::Look& i_look,
-              AppViewMemory& o_memory, const Features& i_features) {
+              AppViewMemory& o_memory, const Features& i_features,
+              DropZone& o_log) {
   const uint32_t maxLines = i_state.maxLines.at(LOG_VIEW_KIND_PAGE);
   const float height = ImGui::GetContentRegionAvail().y;
   const bool searched = SearchUpdate::isShown(i_state.search);
@@ -170,6 +172,9 @@ bool mainArea(const AppState& i_state, const ui::Look& i_look,
       i_look, o_memory.log, i_features.log, i_features.files,
       i_features.bookmarks, i_features.time);
   ImGui::EndChild();
+  const ImVec2 topLeft = ImGui::GetItemRectMin();
+  const ImVec2 bottomRight = ImGui::GetItemRectMax();
+  o_log = {topLeft.x, topLeft.y, bottomRight.x, bottomRight.y};
   if (!searched) {
     return animating;
   }
@@ -243,7 +248,11 @@ AppViewResult AppView::fill(const AppState& i_state, const ui::Look& i_look,
                            .value_or(o_memory.sideWidth);
   ImGui::SameLine(0.0F, 0.0F);
   ImGui::BeginChild("main", ImVec2(0.0F, 0.0F));
-  result.animating = mainArea(i_state, i_look, o_memory, features);
+  DropZone log;
+  result.animating = mainArea(i_state, i_look, o_memory, features, log);
+  if (AppUpdate::canDrop(i_state)) {
+    result.dropZone = log;
+  }
   ImGui::EndChild();
   ImGui::EndChild();
 

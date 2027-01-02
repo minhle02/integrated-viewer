@@ -854,4 +854,27 @@ TEST_CASE("Explorer: a download goes after a question, another source now") {
   }
 }
 
+TEST_CASE("Explorer: folders dropped on the log become roots, once each") {
+  ExplorerState state = opened();
+  const auto outs =
+      apply(state, FoldersDropped{{fs::path("/logs/"), fs::path("/more")}});
+  CHECK(state.roots ==
+        std::vector<FolderRef>{folderAt("/logs"), folderAt("/more")});
+  // Only the new one is listed.
+  REQUIRE(outs.size() == 1U);
+  REQUIRE(find<FolderListWanted>(outs) != nullptr);
+  CHECK(find<FolderListWanted>(outs)->folder == folderAt("/more"));
+  CHECK_FALSE(state.problem);
+}
+
+TEST_CASE("Explorer: a dropped folder is refused where none can be opened") {
+  ExplorerState state;
+  apply(state, ExplorerStarted{{captures()}});
+  const std::vector<FolderRef> roots = state.roots;
+  CHECK(apply(state, FoldersDropped{{fs::path("logs")}}).empty());
+  CHECK(state.roots == roots);
+  CHECK(testsupport::Required::of(state.problem).message ==
+        "Folders cannot be opened here. Drop the files in the folder instead.");
+}
+
 }  // namespace iv::logcat

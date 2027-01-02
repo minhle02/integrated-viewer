@@ -4,7 +4,7 @@
 # window of the logcat apps. Nothing here knows the mirrors or the terminal.
 add_library(iv_apps_window STATIC
   AppearancePart.cpp ConfigSettingsParts.cpp ConfigWindow.cpp
-  ConnectionPart.cpp FilterSetsPart.cpp HelperEngine.cpp LogcatPart.cpp LogcatShell.cpp
+  ConnectionPart.cpp FilterSetsPart.cpp HelperEngine.cpp LogDrop.cpp LogcatPart.cpp LogcatShell.cpp
   PluginTempFiles.cpp RailButtons.cpp
   RemoteChips.cpp SettingsPageEffects.cpp WindowAdbDeviceChannel.cpp
   WindowConfigAccess.cpp

@@ -379,6 +379,14 @@ if(TARGET iv_xz_decoder)
       -P "${CMAKE_CURRENT_SOURCE_DIR}/web/XzDecoderTest.cmake")
 endif()
 
+# The drops on a web page: the script of the platform, in a fake page.
+if(EMSCRIPTEN)
+  add_test(NAME web_file_drop
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR}
+      "${CMAKE_CURRENT_SOURCE_DIR}/web/BrowserFileDropTest.mjs"
+      "${PROJECT_SOURCE_DIR}/modules/platform/src/web/BrowserFileDrop.js")
+endif()
+
 # The hashed names of the web pages' files: CMake scripts only, so they run in
 # every build.
 add_test(NAME web_stage
@@ -681,8 +689,18 @@ endif()
 # The window draws in a hidden window, and a picture of its pixels is read.
 if(IV_BUILD_UI AND NOT EMSCRIPTEN)
   iv_add_test(iv_ui_window_tests
-    SOURCES ui-window/YuvTextureTest.cpp
+    SOURCES ui-window/DropCollectorTest.cpp ui-window/YuvTextureTest.cpp
     DEPS iv_ui_window iv_imgui)
+  # The header of the drops is private to the window.
+  target_include_directories(iv_ui_window_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/modules/ui-window/src)
+
+  # Drops of the system on a hidden window.
+  iv_add_test(iv_apps_desktop_tests
+    SOURCES apps/DesktopDropTest.cpp
+    DEPS iv_apps_desktop iv_imgui)
+  target_include_directories(iv_apps_desktop_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 
   # The command line of the desktop integrated app.
   iv_add_test(iv_integrated_desktop_tests
