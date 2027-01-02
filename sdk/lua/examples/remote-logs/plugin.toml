@@ -1,0 +1,5 @@
+name = "remote-logs"
+title = "Remote logs"
+entry_point = "main.lua"
+files = ["main.lua"]
+assets = ["bin/remote.js", "bin/remote.py"]

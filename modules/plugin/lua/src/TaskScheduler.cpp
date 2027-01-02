@@ -482,6 +482,9 @@ bool TaskScheduler::isOver(const Task& i_task,
   if (const auto* const pick = std::get_if<PickWait>(&i_task.wait)) {
     return pick->pick->done;
   }
+  if (const auto* const file = std::get_if<FileWait>(&i_task.wait)) {
+    return file->job->done;
+  }
   if (const auto* const join = std::get_if<JoinWait>(&i_task.wait)) {
     const auto found = m_tasks.find(join->task);
     return found == m_tasks.end() || found->second.state == TASK_STATE_ENDED;

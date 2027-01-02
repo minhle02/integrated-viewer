@@ -73,6 +73,9 @@ class LogcatShell {
   // the buttons that a site added to the rail.
   LogcatShellFrame draw(std::span<const integrated::RailButton> i_buttons = {});
 
+  // Shows the Logcat page.
+  void showLog();
+
   // What the Logcat page keeps between frames: what it offers, and its panels.
   logcat::AppViewMemory& memory() { return m_memory; }
 

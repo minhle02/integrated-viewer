@@ -21,13 +21,16 @@
 #include "HelperBindings.h"
 #include "LogFieldBindings.h"
 #include "LogPaintBindings.h"
+#include "LogSourceBindings.h"
 #include "LogcatBindings.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
 #include "Sandbox.h"
 #include "ScriptError.h"
 #include "StreamBindings.h"
+#include "SystemBindings.h"
 #include "TaskScheduler.h"
+#include "TempFileBindings.h"
 #include "iv/plugin/core/IconNames.h"
 #include "iv/plugin/core/KeyNames.h"
 #include "iv/plugin/core/Layout.h"
@@ -440,20 +443,6 @@ int registerMirrorPluginCard(lua_State* const o_lua) {
   }
   context.cardBuildRef = luaL_ref(o_lua, LUA_REGISTRYINDEX);
   return 0;
-}
-
-// ---- system
-
-const char* platformName() {
-#if defined(__EMSCRIPTEN__)
-  return "web";
-#elif defined(_WIN32)
-  return "windows";
-#elif defined(__APPLE__)
-  return "macos";
-#else
-  return "linux";
-#endif
 }
 
 // ---- scrcpyChannel
@@ -1314,10 +1303,7 @@ void Bindings::install(lua_State* const o_lua) {
   ComponentBindings::addRegister(o_lua, -1);
   lua_setglobal(o_lua, "plugin");
 
-  lua_newtable(o_lua);
-  lua_pushstring(o_lua, platformName());
-  lua_setfield(o_lua, -2, "platform");
-  lua_setglobal(o_lua, "system");
+  SystemBindings::install(o_lua);
 
   // A scrcpyChannel table for each mirror. The global is the first one's.
   for (uint8_t each = 0U; each < MIRROR_SLOT_MAX; ++each) {
@@ -1348,6 +1334,8 @@ void Bindings::install(lua_State* const o_lua) {
   HelperBindings::install(o_lua);
   FuzzyBindings::install(o_lua);
   LogcatBindings::install(o_lua);
+  LogSourceBindings::install(o_lua);
+  TempFileBindings::install(o_lua);
 
   luaL_newmetatable(o_lua, TASK_TYPE);
   lua_pushcfunction(o_lua, collectTask);

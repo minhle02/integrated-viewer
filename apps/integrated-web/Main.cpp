@@ -34,6 +34,7 @@
 #include "LogcatPart.h"
 #include "MenuBarEffects.h"
 #include "MirrorAlign.h"
+#include "PluginTempFiles.h"
 #include "PruneTask.h"
 #include "RailButtons.h"
 #include "ScrcpyLink.h"
@@ -46,14 +47,19 @@
 #include "WebConfigHost.h"
 #include "WebHost.h"
 #include "WebMirror.h"
+#include "WebSystemCalls.h"
+#include "WebTempSave.h"
 #include "WebVolumes.h"
 #include "WindowConfigAccess.h"
 #include "WindowLogAccess.h"
+#include "WindowLogSources.h"
 #include "WindowPlugins.h"
+#include "WindowSystemAccess.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
+#include "iv/bridge/EngineSwitch.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/integrated/app/IntegratedUpdate.h"
@@ -88,6 +94,7 @@
 #include "iv/platform/BrowserWindow.h"
 #include "iv/platform/MappedFile.h"
 #include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/OpfsFolderStore.h"
 #include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/PageTitle.h"
 #include "iv/platform/PickedFiles.h"
@@ -134,6 +141,7 @@ constexpr const char* FORK_KEY = "fork";
 // so that both pages share their captures.
 constexpr const char* CAPTURES_FOLDER = "temp-live-run";
 constexpr const char* SAVES_FOLDER = "temp-save";
+constexpr const char* PLUGIN_FILES_FOLDER = "temp-plugin";
 // The files made for downloads cannot be removed as the browser takes them,
 // as it is not known when it is done: they go at a later start.
 constexpr std::chrono::hours SAVES_KEPT{24};
@@ -273,6 +281,7 @@ class WebApp {
       m_second.runtime().step();
       m_terminalRuntime.step();
       m_logcatRuntime.step();
+      m_logSources.poll();
       m_bar.step();
       m_integrated.step();
       m_settingsPage.step();
@@ -446,6 +455,13 @@ class WebApp {
         m_pool(workerCount()),
         m_captures(CAPTURES_FOLDER, "logcat"),
         m_saves(SAVES_FOLDER, "save"),
+        m_pluginFiles(PLUGIN_FILES_FOLDER, m_saves),
+        m_tempFiles(
+            m_pluginFiles, PLUGIN_FILES_FOLDER, m_pool, m_window->poster(),
+            web::WebTempSave::make(m_pluginFiles,
+                                   {m_saves, SAVES_FOLDER, m_download}, m_pool,
+                                   m_window->poster(), m_window->waker()),
+            m_plugins.host()),
         m_streamer(m_loop->router(), *m_devices, m_captures, m_window->waker()),
         m_running(m_loop->start()),
         m_picker(m_picked),
@@ -464,7 +480,8 @@ class WebApp {
               return platform::BrowserWindow::openPage(std::string(FORK_KEY) +
                                                        "=" + i_ticket);
             }),
-        m_gate(makeEngine()),
+        m_engines(makeEngine(), m_window->waker()),
+        m_gate(m_engines),
         m_logcatEffects(m_gate, m_host, m_volumes, nullptr, &m_streamer,
                         &m_store),
         m_engineSource(m_gate),
@@ -509,8 +526,28 @@ class WebApp {
                         .redrawWithin =
                             [this](const uint32_t i_milliseconds) {
                               m_window->redrawWithin(i_milliseconds);
-                            }}) {
+                            }}),
+        m_logSources(
+            {.engines = m_engines,
+             .host = m_plugins.host(),
+             .tempFiles = m_tempFiles,
+             .read = [this]() -> const logcat::AppState& {
+               return m_logcatRuntime.state();
+             },
+             .send =
+                 [this](logcat::AppMsg i_msg) {
+                   m_logcatRuntime.dispatch(std::move(i_msg));
+                 },
+             .showLog =
+                 [this] {
+                   if (!IntegratedUpdate::showsLog(m_integrated.state())) {
+                     m_integrated.dispatch(PagePicked{PAGE_LOGCAT});
+                   }
+                 },
+             .wake = m_window->waker()}),
+        m_systemAccess(m_plugins.host(), web::WebSystemCalls::make()) {
     m_plugins.host().setWorkerHelpers(&m_workers);
+    m_logcatEffects.setSources(m_logSources);
     m_look.fonts = i_fonts;
     if (!m_first.hasVideo()) {
       IV_LOG_ERROR("this browser has no VideoDecoder");
@@ -597,6 +634,7 @@ class WebApp {
     m_pool.post(std::make_unique<apps::PruneTask>(m_captures));
     m_pool.post(std::make_unique<apps::PruneTask>(m_saves, SAVES_KEPT));
     m_pool.post(std::make_unique<ClearCachesTask>(m_caches));
+    m_tempFiles.prune();
     m_widgets.at(WIDGET_SCRCPY) = [this] {
       m_first.view().draw(
           m_first.runtime().state(), m_look, m_first.runtime().dispatcher(),
@@ -639,10 +677,11 @@ class WebApp {
     return text ? apps::ForkStart::read(*text) : std::nullopt;
   }
 
-  // Makes the engine, and gives it for the gate to hold.
+  // Makes the engine, and gives it for the switch to hold.
   logcat::Engine& makeEngine() {
     m_files.route(ports::VOLUME_ID_FILES, m_pickedFiles);
     m_files.route(ports::VOLUME_ID_CAPTURES, m_captures);
+    m_files.route(ports::VOLUME_ID_TEMP, m_pluginFiles);
     logcat::EngineSettings settings;
     settings.bufferCount = workerCount() + 1U;
     m_engine = bridge::LocalBridge::connect(
@@ -701,6 +740,9 @@ class WebApp {
   platform::OpfsTempFileStore m_captures;
   platform::OpfsTempFileStore m_saves;  // the files that are downloaded
   platform::BrowserDownload m_download;
+  // The files that the helpers of the plugins write, on the thread of m_saves.
+  platform::OpfsFolderStore m_pluginFiles;
+  apps::PluginTempFiles m_tempFiles;
   logcat::CaptureService m_streamer;
   // After the last feature of the loop, so that the loop stops first.
   platform::ProgramLoop::Running m_running;
@@ -712,6 +754,8 @@ class WebApp {
   std::unique_ptr<logcat::Engine> m_engine;
   web::WebHost m_host;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
+  // The engine that the app sees: this one, or that of a source of a plugin.
+  bridge::EngineSwitch m_engines;
   // The scans of the plugins go through it, beside the app.
   logcat::ScanGate m_gate;
   logcat::LogcatEffects m_logcatEffects;
@@ -741,6 +785,9 @@ class WebApp {
   apps::WebConfigHost m_configHost;
   apps::ConfigWindow m_config;
   apps::WindowConfigAccess m_configAccess;
+  // The logs that the plugins add.
+  apps::WindowLogSources m_logSources;
+  apps::WindowSystemAccess m_systemAccess;
   settingspage::SettingsPageMemory m_settingsMemory;
   IntegratedViewMemory m_memory;
   Widgets m_widgets;

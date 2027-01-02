@@ -14,13 +14,18 @@
 #include "LogcatLink.h"
 #include "LogcatShell.h"
 #include "MenuBarEffects.h"
+#include "PluginTempFiles.h"
 #include "WebConfigHost.h"
 #include "WebHost.h"
+#include "WebVolumes.h"
 #include "WindowLogAccess.h"
+#include "WindowLogSources.h"
 #include "WindowPlugins.h"
+#include "WindowSystemAccess.h"
 #include "Wiring.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
+#include "iv/bridge/EngineSwitch.h"
 #include "iv/kvstorage/Store.h"
 #include "iv/logcat/app/AppUpdate.h"
 #include "iv/logcat/app/EngineSource.h"
@@ -33,8 +38,11 @@
 #include "iv/menubar/app/MenuBarSource.h"
 #include "iv/menubar/app/MenuBarUpdate.h"
 #include "iv/mvu/Runtime.h"
+#include "iv/platform/BrowserDownload.h"
 #include "iv/platform/BrowserNav.h"
 #include "iv/platform/OpfsCacheStore.h"
+#include "iv/platform/OpfsFolderStore.h"
+#include "iv/platform/OpfsTempFileStore.h"
 #include "iv/platform/ProgramLoop.h"
 #include "iv/platform/ThreadPool.h"
 #include "iv/ports/KvBackend.h"
@@ -66,6 +74,9 @@ class WebApp {
   WebApp(apps::FontFiles i_fontFiles, std::unique_ptr<ui::Window> i_window,
          const ui::FontSet i_fonts, std::optional<std::string> i_title);
 
+  // Where a download is made.
+  WebVolumes::Downloads downloads();
+
   // Where the app's messages come from: the engine, and the streamer if the
   // page has one.
   std::vector<std::reference_wrapper<mvu::Source<logcat::AppMsg>>> sources();
@@ -91,12 +102,17 @@ class WebApp {
   // It runs once they are made (see m_running), and stops before they end.
   std::unique_ptr<platform::ProgramLoop> m_loop;
   adbdevicejobs::AdbDeviceJobsHub m_deviceJobs;
-  // What the engine uses, if it is the page's own. The caches are cleared at
-  // the start on every page, as an earlier visit may have left some.
+  // What the engine of the page uses. The caches are cleared at the start, as
+  // an earlier visit may have left some.
   std::unique_ptr<platform::OpfsCacheStore> m_caches;
   std::unique_ptr<platform::ThreadPool> m_pool;
+  // Where the files to download are made, and the files that the helpers of
+  // the plugins write, on the same thread.
+  std::unique_ptr<platform::OpfsTempFileStore> m_saves;
+  platform::BrowserDownload m_download;
+  platform::OpfsFolderStore m_pluginFiles;
   // After what it uses, and before what holds a reference to it.
-  std::unique_ptr<Wiring> m_wiring;
+  Wiring m_wiring;
   // After the last feature of the loop, so that the loop stops first.
   platform::ProgramLoop::Running m_running;
   // Taken out of the address at once, so that a reload is a plain page.
@@ -106,6 +122,8 @@ class WebApp {
   std::unique_ptr<ports::KvBackend> m_settingsBackend;
   kvstorage::Store m_settings;
   logcat::Volumes m_volumes;  // filled before anything is asked of them
+  // The engine that the app sees: that of the page, or of a source of a plugin.
+  bridge::EngineSwitch m_engines;
   // The scans of the plugins go through it, beside the app.
   logcat::ScanGate m_gate;
   logcat::LogcatEffects m_effects;
@@ -123,9 +141,13 @@ class WebApp {
   // The helpers of the plugins, as Workers of the page: before the plugins.
   BrowserWorkerHelpers m_workers;
   apps::WindowPlugins m_plugins;
+  apps::PluginTempFiles m_tempFiles;
   apps::WindowLogAccess m_logAccess;
   apps::WebConfigHost m_configHost;
   apps::LogcatShell m_shell;
+  // The logs that the plugins add.
+  apps::WindowLogSources m_logSources;
+  apps::WindowSystemAccess m_systemAccess;
   // The buttons that the site added to the rail with window.ivNav.
   platform::BrowserNav m_nav;
   std::function<void()> m_wake;

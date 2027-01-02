@@ -8,16 +8,20 @@ iv_add_module(iv_plugin_lua
     src/Bindings.cpp
     src/ComponentBindings.cpp
     src/ConfigBindings.cpp
+    src/FileJobs.cpp
     src/FuzzyBindings.cpp
     src/HelperBindings.cpp
     src/LogFieldBindings.cpp
     src/LogPaintBindings.cpp
+    src/LogSourceBindings.cpp
     src/LogcatBindings.cpp
     src/LuaPlugin.cpp
     src/OptionBindings.cpp
     src/Sandbox.cpp
     src/StreamBindings.cpp
+    src/SystemBindings.cpp
     src/TaskScheduler.cpp
+    src/TempFileBindings.cpp
   DEPS iv_plugin_core iv_options iv_base)
 target_link_libraries(iv_plugin_lua PRIVATE iv_lua)
 target_include_directories(iv_plugin_lua PRIVATE src)

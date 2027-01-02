@@ -42,6 +42,10 @@ void LogcatEffects::putVersion(const PutVersion& i_put) {
   }
 }
 
+void LogcatEffects::setSources(SourceActions& i_sources) {
+  m_sources = &i_sources;
+}
+
 void LogcatEffects::run(const Cmd& i_cmd,
                         const mvu::Dispatch<AppMsg>& i_dispatch) {
   std::visit(
@@ -163,6 +167,24 @@ void LogcatEffects::run(const Cmd& i_cmd,
                          std::expected<uint64_t, base::Error> i_written) {
                        save.send(SaveFinished{std::move(i_written)});
                      });
+          },
+          [this, &i_dispatch](const SaveSource& i_save) {
+            if (m_sources != nullptr) {
+              m_sources->saveFiles(i_save.files);
+            } else {
+              i_dispatch.send(ToSave{SourceSaveChanged{SourceNotSaved{
+                  {base::ERROR_CODE_NOT_FOUND, "the source is gone"}}}});
+            }
+          },
+          [this](const OpenSource& i_open) {
+            if (m_sources != nullptr) {
+              m_sources->openFiles(i_open.files);
+            }
+          },
+          [this](const RemoveSource& i_remove) {
+            if (m_sources != nullptr) {
+              m_sources->removeSource(i_remove.source);
+            }
           },
           [this](const PutSetting& i_put) { put(i_put); },
           [this](const PutVersion& i_put) { putVersion(i_put); },

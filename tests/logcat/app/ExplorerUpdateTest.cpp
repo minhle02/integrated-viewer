@@ -734,4 +734,124 @@ TEST_CASE(
   REQUIRE_FALSE(ExplorerRows::deletable(state));
 }
 
+// Two sources with the same names, and a folder with ticks.
+ExplorerState withSources() {
+  ExplorerState state;
+  apply(state, ExplorerStarted{{captures(), disk()}});
+  apply(state, FolderChosen{fs::path("/logs")});
+  apply(state, FolderListed{folderAt("/logs"), FolderListing{{file("a.log")}}});
+  const std::vector<ports::FileRef> remote{{ports::VOLUME_ID_HOST, "t/b.log"},
+                                           {ports::VOLUME_ID_HOST, "t/a.log"}};
+  const std::vector<ports::FileRef> temp{
+      {ports::VOLUME_ID_TEMP, "temp/p/1/b.log"}};
+  apply(state, SourcesListed{{{1U, "T-1", remote, true},
+                              {2U, "T-1", remote, false},
+                              {3U, "T-3", temp, true}}});
+  return state;
+}
+
+TEST_CASE("Explorer: sources are roots after the one that stays") {
+  ExplorerState state = withSources();
+  const auto names = [&state] {
+    std::vector<std::string> all;
+    for (const ExplorerRow& row : ExplorerRows::of(state)) {
+      all.push_back(row.name.generic_string());
+    }
+    return all;
+  };
+  CHECK(names() == std::vector<std::string>{
+                       "past-streaming-data", "T-1", "b.log", "a.log", "T-1",
+                       "b.log", "a.log", "T-3", "b.log", "/logs", "a.log"});
+  const auto rows = ExplorerRows::of(state);
+  CHECK(rows.at(1).source == 1U);
+  CHECK_FALSE(rows.at(1).download);
+  CHECK(rows.at(7).download);
+  CHECK(rows.at(3).index == 1U);
+
+  apply(state, SourceToggled{1U});
+  apply(state, SourceTicked{2U});
+  // What stays keeps how it was, and a new one starts open.
+  const SourceEntry first = state.sources.at(0).entry;
+  const SourceEntry second = state.sources.at(1).entry;
+  apply(state, SourcesListed{{first, second, {9U, "new", first.files, true}}});
+  CHECK(state.sources.size() == 3U);
+  CHECK_FALSE(state.sources.at(0).expanded);
+  CHECK(state.sources.at(1).ticked.size() == 2U);
+  CHECK(state.sources.at(2).expanded);
+}
+
+TEST_CASE("Explorer: ticks of one source alone open and save") {
+  ExplorerState state = withSources();
+  apply(state, SourceTicked{1U});
+  CHECK(ExplorerRows::openable(state));
+  CHECK(ExplorerRows::savable(state));
+  CHECK_FALSE(ExplorerRows::deletable(state));
+  const auto saved = apply(state, SaveTickedPressed{});
+  const auto* const save = find<SourceSaveWanted>(saved);
+  REQUIRE(save != nullptr);
+  CHECK(save->files.source == 1U);
+  CHECK(save->files.files == state.sources.at(0).entry.files);
+
+  SECTION("in the order of the source") {
+    apply(state, SourceTicked{1U});
+    CHECK(ExplorerRows::tickCount(state) == 0U);
+    apply(state, SourceFileTicked{{1U, 1U}});
+    apply(state, SourceFileTicked{{1U, 0U}});
+    apply(state, SourceFileTicked{{1U, 2U}});  // no such file
+    const auto opened = apply(state, OpenPressed{});
+    const auto* const open = find<SourceOpenWanted>(opened);
+    REQUIRE(open != nullptr);
+    CHECK(open->files.files == state.sources.at(0).entry.files);
+    CHECK(ExplorerRows::tickCount(state) == 0U);
+  }
+  SECTION("not with another source") {
+    apply(state, SourceFileTicked{{2U, 0U}});
+  }
+  SECTION("not with a file of a folder") {
+    apply(state, FileTicked{fileAt("/logs/a.log")});
+  }
+  if (ExplorerRows::tickCount(state) > 0U) {
+    CHECK_FALSE(ExplorerRows::openable(state));
+    CHECK_FALSE(ExplorerRows::savable(state));
+    CHECK(apply(state, OpenPressed{}).empty());
+    CHECK(apply(state, SaveTickedPressed{}).empty());
+  }
+}
+
+TEST_CASE("Explorer: a source that does not save opens only") {
+  ExplorerState state = withSources();
+  apply(state, SourceFileTicked{{2U, 0U}});
+  CHECK(ExplorerRows::openable(state));
+  CHECK_FALSE(ExplorerRows::savable(state));
+  const auto opened = apply(state, SourceFileOpened{{2U, 1U}});
+  const auto* const open = find<SourceOpenWanted>(opened);
+  REQUIRE(open != nullptr);
+  REQUIRE(open->files.files.size() == 1U);
+  CHECK(open->files.files.front().path == "t/a.log");
+}
+
+TEST_CASE("Explorer: a download goes after a question, another source now") {
+  ExplorerState state = withSources();
+  const auto gone = apply(state, SourceRemovePressed{1U});
+  REQUIRE(find<SourceRemoveWanted>(gone) != nullptr);
+  CHECK(find<SourceRemoveWanted>(gone)->source == 1U);
+
+  CHECK(apply(state, SourceRemovePressed{3U}).empty());
+  CHECK(state.deletingSource == 3U);
+  SECTION("yes") {
+    const auto out = apply(state, SourceDeleteConfirmed{});
+    REQUIRE(find<SourceRemoveWanted>(out) != nullptr);
+    CHECK(find<SourceRemoveWanted>(out)->source == 3U);
+    CHECK(apply(state, SourceDeleteConfirmed{}).empty());
+  }
+  SECTION("no") {
+    apply(state, SourceDeleteCancelled{});
+    CHECK(apply(state, SourceDeleteConfirmed{}).empty());
+  }
+  SECTION("the plugin removed it meanwhile") {
+    apply(state, SourcesListed{});
+    CHECK(apply(state, SourceDeleteConfirmed{}).empty());
+  }
+}
+
 }  // namespace iv::logcat

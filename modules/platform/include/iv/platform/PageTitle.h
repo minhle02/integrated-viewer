@@ -9,8 +9,7 @@ namespace iv::platform {
 // only, main thread only.
 class PageTitle {
  public:
-  // window.ivRemote.title if it is a string, else window.ivTitle if it is a
-  // string, else none.
+  // window.ivTitle if it is a string, else none.
   static std::optional<std::string> read();
 };
 

@@ -119,6 +119,32 @@ void PluginHost::setFilePicker(FilePicker* const o_files) {
   m_channels.files = o_files;
 }
 
+void PluginHost::setTempFiles(TempFiles* const o_files) {
+  m_channels.temp = o_files;
+}
+
+void PluginHost::setLogSources(LogSources* const o_sources) {
+  m_channels.sources = o_sources;
+}
+
+void PluginHost::logSourceClosed(const LogSourceClosed& i_closed) {
+  for (const auto& plugin : m_plugins) {
+    if (plugin->logSourceClosed(i_closed)) {
+      return;
+    }
+  }
+}
+
+bool PluginHost::startLogSave(const LogSaveStart& i_start) {
+  return std::ranges::any_of(m_plugins, [&i_start](const auto& i_plugin) {
+    return i_plugin->startLogSave(i_start);
+  });
+}
+
+void PluginHost::setSystemAccess(SystemAccess* const o_system) {
+  m_channels.system = o_system;
+}
+
 bool PluginHost::listensConfig() const {
   return std::ranges::any_of(m_plugins, [](const auto& i_plugin) {
     return i_plugin->listensConfig();

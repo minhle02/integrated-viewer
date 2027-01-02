@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "iv/logcat/app/stream/StreamMsg.h"
 #include "iv/logcat/app/time/TimeMsg.h"
 #include "iv/logcat/app/volumes/VolumeSpec.h"
+#include "iv/ports/FileRef.h"
 
 // Everything that can happen to the app. A feature is added with one line here
 // and one branch in AppUpdate.
@@ -54,11 +56,9 @@ struct ToStream {
 struct ToTime {
   TimeMsg msg;
 };
-// The app has started, with these volumes. Sent once, before all else. With
-// chooseFiles, the app acts as if the user pressed "Open files" once.
+// The app has started, with these volumes. Sent once, before all else.
 struct AppStarted {
   std::vector<VolumeSpec> volumes;
-  bool chooseFiles = false;
 };
 struct EngineEvent {
   Event event;
@@ -86,6 +86,19 @@ struct ForkArrived {
 struct ForkFailed {
   base::Error why;
 };
+// Show the log of a source, such as one that a plugin made, with no question
+// to the user.
+struct SourceOpened {
+  uint64_t source = 0U;  // the id of its SourceEntry
+  uint64_t number = 0U;  // of this open: each has a greater one
+  std::string title;
+  std::vector<ports::FileRef> files;  // in time order, oldest first
+  bool canSave = false;  // the source saves its log: see SaveSource
+};
+// The source of this open is gone: its log closes, if it shows.
+struct SourceClosed {
+  uint64_t number = 0U;
+};
 // The user gave a view another number of lines for each message. One that does
 // not fit is dropped.
 struct MaxLinesSet {
@@ -106,6 +119,7 @@ using AppMsg =
     std::variant<AppStarted, ToBookmarks, ToExplorer, ToFiles, ToFilters, ToLog,
                  ToSave, ToSearch, ToStream, ToTime, EngineEvent,
                  RequestReplied, NewWindowPressed, NewWindowFailed, ForkArrived,
-                 ForkFailed, MaxLinesSet, TableBordersSet, RecentShownSet>;
+                 ForkFailed, SourceOpened, SourceClosed, MaxLinesSet,
+                 TableBordersSet, RecentShownSet>;
 
 }  // namespace iv::logcat

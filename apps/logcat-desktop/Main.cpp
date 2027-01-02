@@ -21,6 +21,8 @@
 #include "CrashReport.h"
 #include "DesktopConfigHost.h"
 #include "DesktopHost.h"
+#include "DesktopSystemCalls.h"
+#include "DesktopTempSave.h"
 #include "DesktopVolumes.h"
 #include "ForkProcess.h"
 #include "ForkStart.h"
@@ -29,17 +31,21 @@
 #include "LogcatPicture.h"
 #include "LogcatShell.h"
 #include "MenuBarEffects.h"
+#include "PluginTempFiles.h"
 #include "PruneTask.h"
 #include "SetSeed.h"
 #include "SettingsFolder.h"
 #include "ThemeSettings.h"
 #include "WindowLogAccess.h"
+#include "WindowLogSources.h"
 #include "WindowPicture.h"
 #include "WindowPlugins.h"
+#include "WindowSystemAccess.h"
 #include "WindowTitle.h"
 #include "iv/adbdevicejobs/AdbDeviceJobsHub.h"
 #include "iv/base/Error.h"
 #include "iv/base/Log.h"
+#include "iv/bridge/EngineSwitch.h"
 #include "iv/bridge/LocalBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/kvstorage/Store.h"
@@ -59,6 +65,7 @@
 #include "iv/platform/AdbLocator.h"
 #include "iv/platform/CommandLine.h"
 #include "iv/platform/DiskCacheStore.h"
+#include "iv/platform/DiskFolderStore.h"
 #include "iv/platform/DiskKvBackend.h"
 #include "iv/platform/DiskTempFileStore.h"
 #include "iv/platform/ExecutablePath.h"
@@ -197,6 +204,10 @@ int32_t run(const Options& i_options) {
   const platform::ProgramLoop::Running running = (*loop)->start();
   disk->route(ports::VOLUME_ID_FILES, diskFiles);
   disk->route(ports::VOLUME_ID_CAPTURES, captures);
+  // The files that the helpers of the plugins write.
+  const std::filesystem::path pluginFilesFolder = beside("temp-plugin");
+  platform::DiskFolderStore pluginFiles(pluginFilesFolder);
+  disk->route(ports::VOLUME_ID_TEMP, pluginFiles);
   // A picture of the window leaves no cache beside the files it shows.
   std::optional<platform::DiskCacheStore> caches;
   if (!i_options.screenshot) {
@@ -204,6 +215,11 @@ int32_t run(const Options& i_options) {
   }
   platform::ThreadPool pool(workerCount());
   pool.post(std::make_unique<apps::PruneTask>(captures));
+  apps::PluginTempFiles tempFiles(
+      pluginFiles, pluginFilesFolder, pool, screen.poster(),
+      desktop::DesktopTempSave::make(screen, pool, screen.poster()),
+      plugins.host());
+  tempFiles.prune();
   logcat::EngineSettings engineSettings;
   engineSettings.bufferCount = workerCount() + 1U;
   auto engine = bridge::LocalBridge::connect(
@@ -216,8 +232,10 @@ int32_t run(const Options& i_options) {
   logcat::Volumes volumes;
   desktop::DesktopVolumes::addTo(volumes, pool, screen.poster(), &captures,
                                  capturesFolder);
+  // The engine that the app sees: this one, or that of a source of a plugin.
+  bridge::EngineSwitch engines(*engine, screen.waker());
   // The scans of the plugins go through it, beside the app.
-  logcat::ScanGate gate(*engine);
+  logcat::ScanGate gate(engines);
   logcat::LogcatEffects logcatEffects(gate, host, volumes, &host, &streamer,
                                       settingsStore);
   logcat::EngineSource engineSource(gate);
@@ -290,7 +308,29 @@ int32_t run(const Options& i_options) {
 
   // What the log asked for in the last frame.
   logcat::AppViewResult after;
-  const std::function<void()> draw = [&] { after = shell.draw().logcat; };
+  // The logs that the plugins add.
+  apps::WindowLogSources logSources(
+      {.engines = engines,
+       .host = plugins.host(),
+       .tempFiles = tempFiles,
+       .opensPaths = true,
+       .read = [&logcatRuntime]() -> const logcat::AppState& {
+         return logcatRuntime.state();
+       },
+       .send =
+           [&logcatRuntime](logcat::AppMsg i_msg) {
+             logcatRuntime.dispatch(std::move(i_msg));
+           },
+       .showLog = [&shell] { shell.showLog(); },
+       .wake = screen.waker()});
+  // The dialog and the browser that the plugins reach, and their saves.
+  const apps::WindowSystemAccess systemAccess(
+      plugins.host(), desktop::DesktopSystemCalls::make(screen));
+  logcatEffects.setSources(logSources);
+  const std::function<void()> draw = [&] {
+    after = shell.draw().logcat;
+    logSources.poll();
+  };
 
   int32_t code = EXIT_SUCCESS;
   if (i_options.screenshot) {

@@ -25,6 +25,7 @@
 #include "iv/plugin/core/LogAccess.h"
 #include "iv/plugin/core/LogFields.h"
 #include "iv/plugin/core/LogPaint.h"
+#include "iv/plugin/core/LogSources.h"
 #include "iv/plugin/core/Manifest.h"
 #include "iv/plugin/core/OptionStore.h"
 #include "iv/plugin/core/OverlayScene.h"
@@ -198,6 +199,13 @@ class LuaPlugin {
   // The same for the answer of a scan of the log, which it takes if it is one
   // of this plugin.
   bool finishScan(LogScanDone& o_done);
+
+  // The log of a source of the plugin no longer shows: its onClosed starts.
+  // False if the source is not one of this plugin.
+  bool logSourceClosed(const LogSourceClosed& i_closed);
+  // Starts the onSave of the source. False if the source is not one of this
+  // plugin with such a function, or if too many tasks live.
+  bool startLogSave(const LogSaveStart& i_start);
 
   // The plugin has a function of config.onChanged.
   bool listensConfig() const;

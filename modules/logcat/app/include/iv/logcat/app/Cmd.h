@@ -11,6 +11,7 @@
 #include "iv/logcat/api/Request.h"
 #include "iv/logcat/api/Streamer.h"
 #include "iv/logcat/app/RequestOrigin.h"
+#include "iv/logcat/app/explorer/SourceEntry.h"
 #include "iv/logcat/app/volumes/FolderRef.h"
 #include "iv/logcat/app/volumes/VolumeFiles.h"
 
@@ -45,6 +46,19 @@ struct SaveFiles {
   VolumeFiles sources;
   std::filesystem::path destination;
 };
+// Let a source, such as one of a plugin, save files in its own way, and send
+// SourceSaveChanged as it goes.
+struct SaveSource {
+  SourceFiles files;
+};
+// Show files of a source, with SourceOpened.
+struct OpenSource {
+  SourceFiles files;
+};
+// End a source, with what was downloaded for it.
+struct RemoveSource {
+  uint64_t source = 0U;
+};
 // Delete these files.
 struct DeleteFiles {
   VolumeFiles files;
@@ -72,7 +86,8 @@ struct OpenWindow {
 };
 using Cmd = std::variant<PostRequest, ChooseFiles, ChooseFolder, ListFolder,
                          DeleteFolder, DeleteFiles, ChooseSaveFile, SaveFiles,
-                         SetClipboard, StartStream, StopStream, RetryDevices,
-                         PutSetting, PutVersion, RemoveSetting, OpenWindow>;
+                         SaveSource, OpenSource, RemoveSource, SetClipboard,
+                         StartStream, StopStream, RetryDevices, PutSetting,
+                         PutVersion, RemoveSetting, OpenWindow>;
 
 }  // namespace iv::logcat

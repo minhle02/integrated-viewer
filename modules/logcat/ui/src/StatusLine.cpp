@@ -25,10 +25,11 @@ void item(const std::string& i_text, const ui::Look& i_look,
   ImGui::SameLine(0.0F, ui::SPACING_16);
 }
 
-// The text and bar of a load that is i_done through, from 0 to 1.
-void loading(const double i_done, const ui::Look& i_look) {
+// The text and bar of work that is i_done through, from 0 to 1.
+void barred(const std::string_view i_work, const double i_done,
+            const ui::Look& i_look) {
   ui::StatusBar::text(
-      std::format("Loading, {}%", static_cast<uint32_t>(i_done * 100.0)),
+      std::format("{}, {}%", i_work, static_cast<uint32_t>(i_done * 100.0)),
       i_look);
   ImGui::SameLine(0.0F, ui::SPACING_8);
   ui::Progress::draw(
@@ -40,7 +41,7 @@ void loading(const double i_done, const ui::Look& i_look) {
 // The one bar, of a load of files or of the log built again after new filters.
 void progress(const AppState& i_state, const ui::Look& i_look) {
   if (const std::optional<double> done = LoadBar::done(i_state)) {
-    loading(*done, i_look);
+    barred("Loading", *done, i_look);
   }
 }
 
@@ -121,11 +122,16 @@ std::string copyNote(const CopyState& i_copy) {
 
 // How the last save went, if there was one.
 void saved(const SaveState& i_save, const ui::Look& i_look) {
-  if (std::holds_alternative<SaveWriting>(i_save.phase)) {
-    item("Saving\u2026", i_look);
+  if (const auto* const writing = std::get_if<SaveWriting>(&i_save.phase)) {
+    if (writing->done) {
+      barred("Saving", *writing->done, i_look);
+    } else {
+      item("Saving\u2026", i_look);
+    }
   } else if (const auto* const done = std::get_if<SaveSaved>(&i_save.phase)) {
     // A host that makes the download itself does not say how big it is.
-    item(done->bytes == 0U
+    item(done->destination.empty() ? std::string("Saved")
+         : done->bytes == 0U
              ? std::format("Saved to {}", Format::fileName(done->destination))
              : std::format("Saved {} to {}", Format::size(done->bytes),
                            Format::fileName(done->destination)),
@@ -219,6 +225,9 @@ void StatusLine::draw(const AppState& i_state, const StatusLineOffers& i_offers,
   } else if (files.open.empty()) {
     nothingOpen(i_state.stream, i_offers, i_look);
   } else {
+    if (i_state.source) {
+      item(i_state.source->title, i_look);
+    }
     item(std::format("{} {}", Format::count(files.open.size()),
                      files.open.size() == 1U ? "file" : "files"),
          i_look);

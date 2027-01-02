@@ -37,6 +37,9 @@ struct ExplorerRow {
   uint64_t size = 0U;      // of a file
   size_t hidden = 0U;      // of a "more" row
   std::optional<base::Error> error;  // of a failed row
+  std::optional<uint64_t> source;    // of the row of a source, or of its file
+  size_t index = 0U;                 // of a file of a source: its place
+  bool download = false;             // a source that is a download
 };
 
 class ExplorerRows {
@@ -57,12 +60,30 @@ class ExplorerRows {
   // one, or null.
   static const VolumeSpec* tickedVolume(const ExplorerState& i_state);
 
+  // The source of that id, or null.
+  static const ExplorerSource* sourceOf(const ExplorerState& i_state,
+                                        uint64_t i_id);
+
+  // The one source with ticked files, if nothing else is ticked, or null.
+  static const ExplorerSource* tickedSource(const ExplorerState& i_state);
+
+  // How many files are ticked, in folders and sources.
+  static size_t tickCount(const ExplorerState& i_state);
+
+  // Whether Open may be pressed: files are ticked, of folders or of one source.
+  static bool openable(const ExplorerState& i_state);
+
+  // Whether the files of a source were downloaded for it. They are deleted with
+  // it.
+  static bool isDownload(const SourceEntry& i_source);
+
   // Whether Delete may be pressed: files are ticked, of a volume that deletes
   // them. A capture that the log shows may be deleted too: the log is closed
   // first.
   static bool deletable(const ExplorerState& i_state);
 
-  // Whether Save may be pressed: files are ticked, of a volume that saves them.
+  // Whether Save may be pressed: files are ticked, of a volume or of a source
+  // that saves them.
   // One that the log shows may be saved.
   static bool savable(const ExplorerState& i_state);
 

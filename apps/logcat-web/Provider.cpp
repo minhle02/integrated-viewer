@@ -10,7 +10,6 @@
 #include <utility>
 
 #include "iv/bridge/LocalBridge.h"
-#include "iv/bridge/RpcBridge.h"
 #include "iv/device/AdbDeviceService.h"
 #include "iv/io/Router.h"
 #include "iv/logcat/engine/EngineSettings.h"
@@ -42,9 +41,11 @@ Provider<platform::BrowserFilePicker>::create(platform::PickedFiles& o_files) {
 
 std::unique_ptr<platform::RoutedFileSystem>
 Provider<platform::RoutedFileSystem>::create(ports::FileSystem& i_picked,
+                                             ports::FileSystem& i_temp,
                                              ports::TempFileStore* i_captures) {
   auto files = std::make_unique<platform::RoutedFileSystem>();
   files->route(ports::VOLUME_ID_FILES, i_picked);
+  files->route(ports::VOLUME_ID_TEMP, i_temp);
   if (i_captures != nullptr) {
     files->route(ports::VOLUME_ID_CAPTURES, *i_captures);
   }
@@ -86,34 +87,6 @@ std::unique_ptr<logcat::Engine> Provider<logcat::Engine>::create(
   return bridge::LocalBridge::connect(i_ports, settings, std::move(i_wake));
 }
 
-std::unique_ptr<logcat::Engine> Provider<logcat::Engine>::create(
-    platform::BrowserRemote& i_remote, std::function<void()> i_wake) {
-  auto engine =
-      std::make_unique<bridge::RpcBridge>(i_remote, std::move(i_wake));
-  bridge::RpcBridge& bridge = *engine;
-  i_remote.listen(
-      [&bridge](const std::span<const std::byte> i_message) {
-        bridge.received(i_message);
-      },
-      [&bridge](const std::string& i_why) { bridge.closed(i_why); });
-  return engine;
-}
-
-std::unique_ptr<platform::BrowserRemote>
-Provider<platform::BrowserRemote>::create() {
-  return std::make_unique<platform::BrowserRemote>();
-}
-
-std::unique_ptr<platform::RemoteFilePicker>
-Provider<platform::RemoteFilePicker>::create() {
-  return std::make_unique<platform::RemoteFilePicker>();
-}
-
-std::unique_ptr<platform::RemoteHostFiles>
-Provider<platform::RemoteHostFiles>::create() {
-  return std::make_unique<platform::RemoteHostFiles>();
-}
-
 std::unique_ptr<ports::DeviceService> Provider<ports::DeviceService>::create(
     io::Router& o_router) {
   return std::make_unique<device::AdbDeviceService>(o_router,
@@ -133,7 +106,7 @@ std::filesystem::path Provider<ports::TempFileStore>::savesFolder() {
   return "temp-save";
 }
 
-std::unique_ptr<ports::TempFileStore>
+std::unique_ptr<platform::OpfsTempFileStore>
 Provider<ports::TempFileStore>::createSaves() {
   return std::make_unique<platform::OpfsTempFileStore>(savesFolder().string(),
                                                        "save");

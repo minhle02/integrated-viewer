@@ -51,6 +51,17 @@ inline std::string_view stringAt(lua_State* const o_lua, const int32_t i_index,
   return {text, size};
 }
 
+inline void pushText(lua_State* const o_lua, const std::string_view i_text) {
+  lua_pushlstring(o_lua, i_text.data(), i_text.size());
+}
+
+// nil and the reason. Gives the count of values.
+inline int pushRefusal(lua_State* const o_lua, const char* const i_reason) {
+  lua_pushnil(o_lua);
+  lua_pushstring(o_lua, i_reason);
+  return 2;
+}
+
 inline TaskScheduler& schedulerOf(lua_State* const o_lua) {
   return *Sandbox::contextOf(o_lua).scheduler;
 }

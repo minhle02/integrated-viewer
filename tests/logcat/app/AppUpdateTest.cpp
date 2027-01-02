@@ -96,29 +96,76 @@ ports::FileRef captured(const std::string& i_path) {
   return {ports::VOLUME_ID_CAPTURES, i_path};
 }
 
+TEST_CASE("AppUpdate: a source opens in its order, and closes with its log") {
+  const auto files =
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"z.log", "a.log"});
+  AppState state;
+  // Files that the user puts in order meanwhile are forgotten.
+  apply(state, ToFiles{FilesChosen{
+                   ports::FileRefs::of(ports::VOLUME_ID_FILES, {"b.log"})}});
+  const auto cmds = apply(state, SourceOpened{7U, 1U, "T-1", files});
+  const auto* const request = posted<OpenFiles>(cmds);
+  REQUIRE(request != nullptr);
+  CHECK(request->files == files);
+  CHECK_FALSE(state.files.ordering);
+  CHECK(isLoading(state));
+  CHECK(state.sourcesOpened == 1U);
+  CHECK(testsupport::Required::of(state.source).title == "T-1");
+
+  SECTION("another order of its files is still the source") {
+    apply(state, ToFiles{FilesArrangePressed{}});
+    apply(state, ToFiles{FilesMoved{0U, FILE_STEP_DOWN}});
+    apply(state, ToFiles{FilesOpenPressed{}});
+    CHECK(state.files.open.front().path == "a.log");
+    CHECK(state.source);
+  }
+  SECTION("other files are not") {
+    open(state);
+    CHECK_FALSE(state.source);
+    // Its end is of another log now.
+    CHECK(apply(state, SourceClosed{1U}).empty());
+    CHECK(state.files.open.size() == 1U);
+  }
+  SECTION("the end of the source closes its log") {
+    CHECK(apply(state, SourceClosed{2U}).empty());
+    CHECK(posted<CloseSession>(apply(state, SourceClosed{1U})) != nullptr);
+    CHECK_FALSE(state.source);
+    CHECK(state.files.open.empty());
+  }
+  SECTION("the user closes it") {
+    apply(state, ToFiles{FilesClosePressed{}});
+    CHECK_FALSE(state.source);
+    CHECK(state.sourcesOpened == 1U);
+  }
+}
+
+TEST_CASE("AppUpdate: what the tree asks of a source goes to the source") {
+  const auto files =
+      ports::FileRefs::of(ports::VOLUME_ID_HOST, {"z.log", "a.log"});
+  AppState state;
+  apply(state, ToExplorer{SourcesListed{{{7U, "T-1", files, true}}}});
+  const auto open = apply(state, ToExplorer{SourceOpenPressed{7U}});
+  REQUIRE(open.size() == 1U);
+  CHECK(std::get<OpenSource>(open.front()).files.files == files);
+
+  apply(state, ToExplorer{SourceFileTicked{{7U, 1U}}});
+  const auto save = apply(state, ToExplorer{SaveTickedPressed{}});
+  REQUIRE(save.size() == 1U);
+  CHECK(std::get<SaveSource>(save.front()).files.source == 7U);
+  CHECK(std::get<SaveSource>(save.front()).files.files.size() == 1U);
+  // It stays while it saves.
+  CHECK(apply(state, ToExplorer{SourceRemovePressed{7U}}).empty());
+  apply(state, ToSave{SourceSaveChanged{SourceSaved{}}});
+  const auto remove = apply(state, ToExplorer{SourceRemovePressed{7U}});
+  REQUIRE(remove.size() == 1U);
+  CHECK(std::get<RemoveSource>(remove.front()).source == 7U);
+}
+
 TEST_CASE("Browsing becomes a command to choose files") {
   AppState state;
   const auto cmds = apply(state, ToFiles{FilesBrowsePressed{}});
   REQUIRE(cmds.size() == 1U);
   REQUIRE(std::holds_alternative<ChooseFiles>(cmds.front()));
-}
-
-TEST_CASE("AppStarted with chooseFiles gives a command to choose files") {
-  AppState state;
-  const auto cmds = apply(state, AppStarted{{disk()}, true});
-  const auto chooses = std::ranges::count_if(cmds, [](const Cmd& i_cmd) {
-    return std::holds_alternative<ChooseFiles>(i_cmd);
-  });
-  CHECK(chooses == 1);
-}
-
-TEST_CASE("AppStarted without chooseFiles gives no command to choose files") {
-  AppState state;
-  const auto cmds = apply(state, AppStarted{{disk()}, false});
-  const auto chooses = std::ranges::count_if(cmds, [](const Cmd& i_cmd) {
-    return std::holds_alternative<ChooseFiles>(i_cmd);
-  });
-  CHECK(chooses == 0);
 }
 
 TEST_CASE("The explorer's requests become commands for the host") {

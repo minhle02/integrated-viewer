@@ -38,6 +38,7 @@
 
 #ifdef IV_TEST_REMOTE
 #include "RemoteRig.h"
+#include "iv/bridge/EngineSwitch.h"
 #endif
 
 namespace iv::logcat {
@@ -47,12 +48,13 @@ namespace {
 enum EngineKind : uint8_t {
   ENGINE_KIND_LOCAL = 0,  // in this process, through LocalBridge
   ENGINE_KIND_REMOTE,     // a host's, through RpcBridge and the wire
+  ENGINE_KIND_SWITCHED,   // both, behind EngineSwitch: a host's to start with
 };
 
 // The kinds this build can run.
 std::vector<EngineKind> engineKinds() {
 #ifdef IV_TEST_REMOTE
-  return {ENGINE_KIND_LOCAL, ENGINE_KIND_REMOTE};
+  return {ENGINE_KIND_LOCAL, ENGINE_KIND_REMOTE, ENGINE_KIND_SWITCHED};
 #else
   return {ENGINE_KIND_LOCAL};
 #endif
@@ -92,6 +94,7 @@ class Viewer {
   ~Viewer() {
     m_engine.reset();
 #ifdef IV_TEST_REMOTE
+    m_local.reset();
     m_remote.reset();
 #endif
     m_pool.shutdown();
@@ -107,7 +110,7 @@ class Viewer {
   ports::VolumeId serve(
       [[maybe_unused]] const std::vector<std::filesystem::path>& i_paths) {
 #ifdef IV_TEST_REMOTE
-    if (m_remote) {
+    if (m_remote && !m_opensLocal) {
       m_remote->serve(i_paths);
       return ports::VOLUME_ID_HOST;
     }
@@ -120,6 +123,13 @@ class Viewer {
     m_chooser.willChoose(std::move(i_paths), volume);
     send(FilesBrowsePressed{});
     send(FilesOpenPressed{});
+  }
+
+  // Of two engines, whether the local one reads what is opened from now on.
+  void openLocal([[maybe_unused]] const bool i_local) {
+#ifdef IV_TEST_REMOTE
+    m_opensLocal = i_local;
+#endif
   }
 
   void send(const FiltersMsg& i_msg) {
@@ -170,6 +180,14 @@ class Viewer {
       // The engine keeps the rig alive, and goes with it.
       return {m_remote, &m_remote->engine()};
     }
+    if (i_kind == ENGINE_KIND_SWITCHED) {
+      m_remote = std::make_shared<RemoteRig>(wake);
+      m_local = bridge::LocalBridge::connect(Ports{m_files, m_pool},
+                                             EngineSettings{}, wake);
+      auto engines = std::make_shared<bridge::EngineSwitch>(*m_local, wake);
+      engines->setRemote(m_remote->engine());
+      return engines;
+    }
 #endif
     static_cast<void>(i_kind);
     return bridge::LocalBridge::connect(Ports{m_files, m_pool},
@@ -181,6 +199,8 @@ class Viewer {
   platform::ThreadPool m_pool{4U};
 #ifdef IV_TEST_REMOTE
   std::shared_ptr<RemoteRig> m_remote;
+  std::shared_ptr<Engine> m_local;
+  bool m_opensLocal = false;
 #endif
   std::shared_ptr<Engine> m_engine;
   Chooser m_chooser;
@@ -328,6 +348,29 @@ TEST_CASE("App: new filters keep the line that was at the top") {
   REQUIRE(viewer.state().run == 1U);
   REQUIRE(std::holds_alternative<FilesLoaded>(viewer.state().files.phase));
 }
+
+#ifdef IV_TEST_REMOTE
+TEST_CASE("App: a log of a host and a local one take turns, with the filters") {
+  const NumberedLog log(20'000U);
+  Viewer viewer(ENGINE_KIND_SWITCHED);
+  viewer.send(hiding("^Odd$"));
+  viewer.send(FiltersApplyPressed{});
+  uint64_t run = 0U;
+  for (const bool local : {false, true, true, false, true}) {
+    viewer.openLocal(local);
+    viewer.open({log.path()});
+    ++run;
+    REQUIRE(viewer.waitForLoad());
+    viewer.send(RowsReported{{{2501U, 0.0}, false}, {2501U, 40U}, {}});
+    REQUIRE(viewer.waitFor([](const AppState& i_state) {
+      return i_state.log.rows.rowCount == 10'000U &&
+             isAt(i_state, {2501U, 5002U});
+    }));
+    REQUIRE(progressOf(viewer.state().files).run == run);
+    REQUIRE(viewer.state().run == run);
+  }
+}
+#endif
 
 TEST_CASE("App: a filter the engine refuses is said which, and harms nothing") {
   const NumberedLog log(100U);

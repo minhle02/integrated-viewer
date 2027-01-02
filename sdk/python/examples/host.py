@@ -38,6 +38,7 @@ import io
 import json
 import logging
 import pathlib
+import re
 import shutil
 import secrets
 import tempfile
@@ -118,7 +119,8 @@ class Tickets:
 
     async def joined(self, token):
         """The logs of a save, one after another, each got first if it is not
-        yet. The link works once. None if there is no such save."""
+        yet, and a name for the file. The link works once. None if there is no
+        such save."""
         names = self.saves.pop(token, None)
         if names is None:
             return None
@@ -130,7 +132,10 @@ class Tickets:
             if not target.is_file():
                 raise ValueError(f"{name} could not be got")
             parts.append(await asyncio.to_thread(target.read_bytes))
-        return b"".join(parts)
+        stem = pathlib.PurePosixPath(names[0]).name if len(names) == 1 else self.zip_path.stem
+        # In a header, so only characters that need no quoting there.
+        stem = re.sub(r"[^A-Za-z0-9._-]", "_", stem)
+        return b"".join(parts), f"{stem}.log"
 
     def on_open(self, name):
         """From an engine thread: the engine waits for the log."""
@@ -204,11 +209,12 @@ async def fetch(tickets, connection, request):
     if not request.path.startswith(SAVE_PATH):
         return None
     try:
-        data = await tickets.joined(request.path[len(SAVE_PATH):])
+        save = await tickets.joined(request.path[len(SAVE_PATH):])
     except ValueError as error:
         return connection.respond(http.HTTPStatus.INTERNAL_SERVER_ERROR, f"{error}\n")
-    if data is None:
+    if save is None:
         return connection.respond(http.HTTPStatus.NOT_FOUND, "no such save\n")
+    data, name = save
     response = connection.respond(http.HTTPStatus.OK, "")
     # Headers add to a name rather than replace it, so the ones made for the
     # empty body go first: two Content-Lengths are refused by a proxy.
@@ -216,7 +222,7 @@ async def fetch(tickets, connection, request):
     del response.headers["Content-Type"]
     response.headers["Content-Length"] = str(len(data))
     response.headers["Content-Type"] = "application/octet-stream"
-    response.headers["Content-Disposition"] = "attachment"
+    response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
     response.body = data
     return response
 

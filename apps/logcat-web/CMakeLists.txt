@@ -2,8 +2,8 @@
 # integrated app, with its rail, its menu bar and its plugins.
 add_executable(iv_logcat_web
   ../web-common/BrowserWorkerHelpers.cpp ../web-common/FetchAssetSource.cpp
-  LocalWiring.cpp Main.cpp Provider.cpp RemoteWiring.cpp WebApp.cpp WebHost.cpp
-  WebVolumes.cpp)
+  Main.cpp Provider.cpp WebApp.cpp WebHost.cpp
+  WebSystemCalls.cpp WebTempSave.cpp WebVolumes.cpp Wiring.cpp)
 target_include_directories(iv_logcat_web PRIVATE ../web-common)
 target_link_libraries(iv_logcat_web PRIVATE
   iv_apps_common

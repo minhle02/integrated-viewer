@@ -90,6 +90,22 @@ void list(ExplorerState& o_state, const FolderRef& i_folder, Outs& o_out) {
   o_out.emplace_back(FolderListWanted{i_folder});
 }
 
+ExplorerSource* sourceAt(ExplorerState& o_state, const uint64_t i_id) {
+  const auto found = std::ranges::find_if(
+      o_state.sources,
+      [i_id](const ExplorerSource& i_one) { return i_one.entry.id == i_id; });
+  return found == o_state.sources.end() ? nullptr : &*found;
+}
+
+// In the order of the source, which is the order of the log.
+SourceFiles tickedFiles(const ExplorerSource& i_source) {
+  SourceFiles ticked{i_source.entry.id, {}};
+  for (const size_t index : i_source.ticked) {
+    ticked.files.push_back(i_source.entry.files.at(index));
+  }
+  return ticked;
+}
+
 // One function for each message. A message without one stops the build.
 
 void on(const ExplorerStarted& i_msg, ExplorerState& o_state, Outs&) {
@@ -192,6 +208,11 @@ void on(const SaveTickedPressed&, ExplorerState& o_state, Outs& o_out) {
   if (!ExplorerRows::savable(o_state)) {
     return;
   }
+  if (const ExplorerSource* const source =
+          ExplorerRows::tickedSource(o_state)) {
+    o_out.emplace_back(SourceSaveWanted{tickedFiles(*source)});
+    return;
+  }
   // All of one volume, or it is not savable.
   VolumeFiles files{o_state.ticked.begin()->volume, {}};
   for (const ports::FileRef& file : o_state.ticked) {
@@ -218,7 +239,13 @@ void on(const Refreshed& i_msg, ExplorerState& o_state, Outs& o_out) {
 }
 
 void on(const OpenPressed&, ExplorerState& o_state, Outs& o_out) {
-  if (o_state.ticked.empty()) {
+  if (!ExplorerRows::openable(o_state)) {
+    return;
+  }
+  if (const ExplorerSource* const source =
+          ExplorerRows::tickedSource(o_state)) {
+    o_out.emplace_back(SourceOpenWanted{tickedFiles(*source)});
+    sourceAt(o_state, source->entry.id)->ticked.clear();
     return;
   }
   o_out.emplace_back(
@@ -267,8 +294,8 @@ void on(const FolderListed& i_msg, ExplorerState& o_state, Outs&) {
 void on(const CacheDeletePressed& i_msg, ExplorerState& o_state, Outs&) {
   const VolumeSpec* const volume =
       ExplorerRows::volumeOf(o_state, i_msg.folder.volume);
-  if (o_state.deleting || o_state.deletingCaptures || volume == nullptr ||
-      !volume->deletesCaches ||
+  if (o_state.deleting || o_state.deletingCaptures || o_state.deletingSource ||
+      volume == nullptr || !volume->deletesCaches ||
       i_msg.folder.path.filename() != cacheFolderName() ||
       !isFolder(o_state, i_msg.folder)) {
     return;
@@ -326,7 +353,7 @@ uint64_t sizeOf(const ExplorerState& i_state, const ports::VolumeId i_volume,
 }
 
 void on(const DeletePressed&, ExplorerState& o_state, Outs&) {
-  if (o_state.deleting || o_state.deletingCaptures ||
+  if (o_state.deleting || o_state.deletingCaptures || o_state.deletingSource ||
       !ExplorerRows::deletable(o_state)) {
     return;
   }
@@ -402,6 +429,90 @@ void on(const ExplorerBusyChanged& i_msg, ExplorerState& o_state, Outs&) {
       o_state.deletingCaptures.reset();
     }
   }
+}
+
+// A source keeps its files, so its ticks stay right.
+void on(const SourcesListed& i_msg, ExplorerState& o_state, Outs&) {
+  std::vector<ExplorerSource> now;
+  for (const SourceEntry& entry : i_msg.sources) {
+    const ExplorerSource* const old = sourceAt(o_state, entry.id);
+    now.push_back(old != nullptr ? *old : ExplorerSource{.entry = entry});
+  }
+  o_state.sources = std::move(now);
+  if (o_state.deletingSource &&
+      sourceAt(o_state, *o_state.deletingSource) == nullptr) {
+    o_state.deletingSource.reset();
+  }
+}
+
+void on(const SourceToggled& i_msg, ExplorerState& o_state, Outs&) {
+  if (ExplorerSource* const source = sourceAt(o_state, i_msg.source)) {
+    source->expanded = !source->expanded;
+  }
+}
+
+void on(const SourceTicked& i_msg, ExplorerState& o_state, Outs&) {
+  ExplorerSource* const source = sourceAt(o_state, i_msg.source);
+  if (source == nullptr) {
+    return;
+  }
+  const size_t count = source->entry.files.size();
+  const bool all = source->ticked.size() == count;
+  source->ticked.clear();
+  for (size_t index = 0U; !all && index < count; ++index) {
+    source->ticked.insert(index);
+  }
+}
+
+void on(const SourceFileTicked& i_msg, ExplorerState& o_state, Outs&) {
+  ExplorerSource* const source = sourceAt(o_state, i_msg.file.source);
+  const size_t index = i_msg.file.index;
+  if (source != nullptr && index < source->entry.files.size() &&
+      source->ticked.erase(index) == 0U) {
+    source->ticked.insert(index);
+  }
+}
+
+void on(const SourceFileOpened& i_msg, ExplorerState& o_state, Outs& o_out) {
+  const ExplorerSource* const source = sourceAt(o_state, i_msg.file.source);
+  if (source != nullptr && i_msg.file.index < source->entry.files.size()) {
+    o_out.emplace_back(SourceOpenWanted{
+        {source->entry.id, {source->entry.files[i_msg.file.index]}}});
+  }
+}
+
+void on(const SourceOpenPressed& i_msg, ExplorerState& o_state, Outs& o_out) {
+  if (const ExplorerSource* const source = sourceAt(o_state, i_msg.source)) {
+    o_out.emplace_back(
+        SourceOpenWanted{{source->entry.id, source->entry.files}});
+  }
+}
+
+void on(const SourceRemovePressed& i_msg, ExplorerState& o_state, Outs& o_out) {
+  const ExplorerSource* const source = sourceAt(o_state, i_msg.source);
+  if (source == nullptr || o_state.deleting || o_state.deletingCaptures) {
+    return;
+  }
+  o_state.problem.reset();
+  if (ExplorerRows::isDownload(source->entry)) {
+    o_state.deletingSource = i_msg.source;
+  } else {
+    o_out.emplace_back(SourceRemoveWanted{i_msg.source});
+  }
+}
+
+void on(const SourceDeleteConfirmed&, ExplorerState& o_state, Outs& o_out) {
+  if (const auto source = std::exchange(o_state.deletingSource, std::nullopt)) {
+    o_out.emplace_back(SourceRemoveWanted{*source});
+  }
+}
+
+void on(const SourceDeleteCancelled&, ExplorerState& o_state, Outs&) {
+  o_state.deletingSource.reset();
+}
+
+void on(const SourceDeleteFailed& i_msg, ExplorerState& o_state, Outs&) {
+  o_state.problem = i_msg.why;
 }
 
 }  // namespace

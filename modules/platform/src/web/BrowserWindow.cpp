@@ -7,6 +7,7 @@ extern "C" {
 
 // In BrowserWindow.js.
 int ivWebOpenPage(const char* i_fragment);
+int ivWebOpenUrl(const char* i_url);
 // The value, made with malloc, or null.
 char* ivWebTakeFragment(const char* i_key);
 
@@ -16,6 +17,10 @@ namespace iv::platform {
 
 bool BrowserWindow::openPage(const std::string& i_fragment) {
   return ivWebOpenPage(i_fragment.c_str()) != 0;
+}
+
+bool BrowserWindow::openUrl(const std::string& i_url) {
+  return ivWebOpenUrl(i_url.c_str()) != 0;
 }
 
 std::optional<std::string> BrowserWindow::takeFragment(

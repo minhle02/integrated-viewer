@@ -24,7 +24,7 @@ table Error {
 
 // Files.
 
-enum VolumeId : ubyte { Files, Captures, Host }
+enum VolumeId : ubyte { Files, Captures, Host, Temp }
 
 table FileRef {
   volume: VolumeId;

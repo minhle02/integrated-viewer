@@ -5,6 +5,7 @@
 #include "Draw.h"
 #include "iv/ui/Checkbox.h"
 #include "iv/ui/Icons.h"
+#include "iv/ui/Tooltip.h"
 
 namespace iv::ui {
 namespace {
@@ -96,6 +97,12 @@ TreeRowResult TreeRow::draw(const TreeRowSpec& i_spec, const Look& i_look) {
     right -= ICON_BUTTON;
     result.refreshed =
         iconButton({"refresh", ICON_ROTATE_CW}, ImVec2(right, at.y), i_look);
+  }
+  if (i_spec.openable) {
+    right -= ICON_BUTTON;
+    result.openPressed =
+        iconButton({"open", ICON_SCROLL_TEXT}, ImVec2(right, at.y), i_look);
+    Tooltip::show("Open all");
   }
   right -= SPACING_4;
   if (!i_spec.note.empty()) {

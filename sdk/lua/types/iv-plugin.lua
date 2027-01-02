@@ -797,6 +797,107 @@ dialog = {}
 ---@return string name The name of the file, or the reason: "busy" while another file chooser is open, "cancelled", "too large" (more than 1 MB)
 function dialog.pickFile() end
 
+---Waits. Asks the user where to write a file, and gives the full path. A helper
+---then writes the file. Desktop only: on the web, use `tempFiles.saveAs` or
+---`system.openUrl`. In a task only.
+---@param name string The name that the dialog starts with. Not a path
+---@return string? path
+---@return string? reason "cancelled", "busy" while another save dialog is open, "bad name", or "no dialog" on the web
+function dialog.chooseSaveFile(name) end
+
+-- Log sources -----------------------------------------------------------------
+-- docs/features/log-source/DESIGN.md, section 2.2
+
+---A log that the plugin adds to the viewer.
+---@class IvLogSource
+local LogSource = {}
+
+---The state of one save, which the plugin reports in `onSave`. It does not save:
+---it only tells the app what to show in the status bar. After `done`, `fail` or
+---`cancel`, more reports change nothing.
+---@class IvSaveStatus
+local SaveStatus = {}
+
+---The save goes on.
+---@param share? number From 0 to 1. Not given: the app shows no share
+function SaveStatus:progress(share) end
+
+---The save is complete.
+---@param name? string The name of the file. Not given: the app shows "Saved"
+function SaveStatus:done(name) end
+
+---The save failed.
+---@param reason string The user sees it
+function SaveStatus:fail(reason) end
+
+---The user gave up. The app shows no message.
+function SaveStatus:cancel() end
+
+---@class IvLogSourceSpec
+---@field title string The name that the user sees
+---@field files string[] In time order, oldest first. Without `engine`: paths from `tempFiles.create`, and on desktop also any full path. With `engine`: names that the server knows
+---@field engine? IvHelper The helper that carries the messages of a remote engine. The app owns it from this call on, and `<close>` does not end it. Not given: the engine of the app reads the files
+---@field onClosed? fun(reason: "replaced"|"lost"|"removed") "replaced": another log shows, or the user closed this one; `source:open()` shows it again. "lost": the engine is gone, and the source with it. "removed": the user removed the source in the Files tab, and the app deletes its temporary files
+---@field onSave? fun(saveStatus: IvSaveStatus, files: string[]) The user pressed Save. `files`: the ones to save, as `files` of the source has them: those of the log on screen, or those ticked in the Files tab, where the log does not have to show. A task: it can wait. Its end with no report is `done`, and an error in it is `fail`. One save runs at a time. Not given: Save is off for this source
+
+---Adds a log to the viewer. It does not show yet. The source stays until
+---`source:remove()`, also when no variable holds it. When the plugin reloads or
+---stops, its sources are removed. In a task only.
+---@param spec IvLogSourceSpec
+---@return IvLogSource? source
+---@return string? reason "a file is not a temporary file of this plugin", "not a full path: ...", or "no log"
+function logcat.addSource(spec) end
+
+---Shows the log in place of what shows, with no question to the user, on a page
+---that has the log. Does not wait for the log to load. In a task only.
+---@return true? ok
+---@return string? reason "lost" or "removed"
+function LogSource:open() end
+
+---Removes the source. Its log closes if it shows, and the helper of `engine`
+---ends. In a task only.
+function LogSource:remove() end
+
+-- Temporary files -----------------------------------------------------------
+-- docs/features/log-source/DESIGN.md, section 2.1
+
+---Files that a helper of the plugin writes, such as a log that it downloads.
+---The app removes them 3 days after they were made.
+tempFiles = {}
+
+---Waits. Makes a new place for a file, with a folder of its own. The file is
+---not there yet: give the path to a helper, which writes it. On the web, the
+---path is from the root of OPFS, and a Worker opens it with
+---`navigator.storage.getDirectory()`. In a task only.
+---@param name string The name that the user sees. No folder, no character that Windows refuses, at most 200 bytes
+---@return string? path
+---@return string? reason "bad name", or why the folder is not there
+function tempFiles.create(name) end
+
+---Waits. The files of this plugin that are there, oldest first. It also gives
+---the files of earlier runs, and files that a helper still writes. So keep a note
+---of each complete file in `storage`. In a task only.
+---@return string[]? paths
+---@return string? reason
+function tempFiles.list() end
+
+---Waits. Removes a file of this plugin, with its folder. A file that is gone
+---already is no error. In a task only.
+---@param path string A path from `tempFiles.create`
+---@return true? ok
+---@return string? reason "in use", "not a temporary file of this plugin", or another
+function tempFiles.remove(path) end
+
+---Waits. Saves files of this plugin as one file, joined in the order of the
+---list. On desktop, the user picks the place. On the web, the browser downloads
+---the file, and continues after this call: do not remove the files immediately.
+---In a task only.
+---@param paths string[] Paths from `tempFiles.create`
+---@param name string The name that the save starts with
+---@return string? name The name of the saved file
+---@return string? reason "cancelled", "busy" while another save is open, "bad name", "not a temporary file of this plugin", or another
+function tempFiles.saveAs(paths, name) end
+
 ---The configuration of the app, as the text of a configuration file.
 config = {}
 
@@ -847,6 +948,15 @@ function storage.get(key) end
 ---@class IvSystem
 ---@field platform "macos"|"windows"|"linux"|"web"
 system = {}
+
+---Opens the URL in the browser of the system, or in a new tab on the web. It
+---does not wait for the page or the download. Use it for a file on a server, so
+---a download tool of the user can take it, and for a sign-in page. A browser can
+---refuse a new tab that comes long after the click of the user. In a task only.
+---@param url string A full `https` or `http` URL
+---@return true? ok
+---@return string? reason "bad url", "blocked", or the message of the system
+function system.openUrl(url) end
 
 ---Loads a Lua file of the plugin once, and gives what it returned. Dots are
 ---folders: "gen.schema" is the file gen/schema.lua. The file must be in `files`

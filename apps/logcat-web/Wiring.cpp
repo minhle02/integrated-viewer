@@ -1,0 +1,69 @@
+#include "Wiring.h"
+
+#include <filesystem>
+#include <utility>
+#include <vector>
+
+#include "Provider.h"
+#include "PruneTask.h"
+#include "iv/platform/BrowserReactor.h"
+#include "iv/ports/FileRefs.h"
+
+namespace iv::web {
+
+Wiring::Wiring(ui::Window& i_window, io::Router& o_router,
+               platform::ThreadPool& i_pool, platform::OpfsCacheStore& i_caches,
+               ports::FileSystem& i_temp,
+               const WebVolumes::Downloads& i_downloads)
+    : m_window(i_window),
+      m_pool(i_pool),
+      m_picked(Provider<platform::PickedFiles>::create()),
+      m_picker(Provider<platform::BrowserFilePicker>::create(*m_picked)),
+      m_pickedFiles(Provider<ports::FileSystem>::create(*m_picked)),
+      m_devices(makeDeviceParts(o_router, i_window.waker())),
+      m_downloads(i_downloads),
+      m_files(Provider<platform::RoutedFileSystem>::create(
+          *m_pickedFiles, i_temp,
+          m_devices ? m_devices->captures.get() : nullptr)) {
+  m_engine = Provider<logcat::Engine>::create(
+      logcat::Ports{*m_files, m_pool,
+                    m_devices ? m_devices->streamer.get() : nullptr, &i_caches},
+      m_window.waker());
+  if (m_devices) {
+    m_pool.post(std::make_unique<apps::PruneTask>(*m_devices->captures));
+  }
+}
+
+void Wiring::chooseFiles(logcat::Host::FilesDone i_done) {
+  // What the browser's chooser gives are the user's own files.
+  m_picker->choose([done = std::move(i_done)](
+                       const std::vector<std::filesystem::path>& i_paths) {
+    done(ports::FileRefs::of(ports::VOLUME_ID_FILES, i_paths));
+  });
+}
+
+// A browser opens no folder of its own: the explorer shows only the captures of
+// earlier streams.
+void Wiring::addVolumes(logcat::Volumes& o_volumes) {
+  if (!m_devices) {
+    return;
+  }
+  WebVolumes::addCaptures(o_volumes, *m_devices->captures,
+                          Provider<ports::TempFileStore>::folder(), m_downloads,
+                          m_pool, m_window.poster(), m_window.waker());
+}
+
+std::optional<Wiring::DeviceParts> Wiring::makeDeviceParts(
+    io::Router& o_router, std::function<void()> i_wake) {
+  if (!platform::BrowserReactor::isOffered()) {
+    return std::nullopt;
+  }
+  DeviceParts parts;
+  parts.service = Provider<ports::DeviceService>::create(o_router);
+  parts.captures = Provider<ports::TempFileStore>::create();
+  parts.streamer = Provider<logcat::CaptureService>::create(
+      o_router, *parts.service, *parts.captures, std::move(i_wake));
+  return parts;
+}
+
+}  // namespace iv::web

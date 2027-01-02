@@ -99,8 +99,34 @@ void searchKey(TopBarMemory& o_memory) {
   o_memory.focusSearch = true;
 }
 
+// Draws Save. i_why says what it does, or why it is off. True: it was pressed.
+bool saveButton(const bool i_off, const char* const i_why,
+                const ui::Look& i_look) {
+  return ui::Button::draw({.id = "save",
+                           .icon = ui::ICON_SAVE,
+                           .label = "Save",
+                           .disabled = i_off,
+                           .tooltip = i_why,
+                           .width = FILE_BUTTON_WIDTH},
+                          i_look);
+}
+
+// Saves the log of a source, in the way of the source.
+void saveSource(const ShownSource& i_source, const TopBarInput& i_input,
+                const ui::Look& i_look, const TopBarOutput& i_output) {
+  const bool busy = SaveUpdate::isBusy(i_input.save);
+  if (saveButton(!i_source.canSave || busy,
+                 !i_source.canSave ? "This log cannot be saved here"
+                 : busy            ? "Saving\u2026"
+                                   : "Save this log",
+                 i_look)) {
+    i_output.save.send(
+        SaveSourcePressed{{i_source.source, i_input.files.open}});
+  }
+}
+
 // Saves the log of the stream that is running.
-void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
+void saveStream(const TopBarInput& i_input, const ui::Look& i_look,
                 const TopBarOutput& i_output) {
   const StreamState& stream = i_input.stream;
   const bool streaming =
@@ -117,13 +143,7 @@ void saveButton(const TopBarInput& i_input, const ui::Look& i_look,
   } else if (busy) {
     why = "Saving\u2026";
   }
-  if (ui::Button::draw({.id = "save",
-                        .icon = ui::ICON_SAVE,
-                        .label = "Save",
-                        .disabled = !saves || !streaming || busy,
-                        .tooltip = why,
-                        .width = FILE_BUTTON_WIDTH},
-                       i_look)) {
+  if (saveButton(!saves || !streaming || busy, why, i_look)) {
     i_output.save.send(
         SavePressed{VolumeFiles{stream.file.volume, {stream.file.path}}});
   }
@@ -176,9 +196,13 @@ std::optional<double> TopBar::draw(const TopBarInput& i_input,
                        i_look)) {
     i_output.files.send(FilesBrowsePressed{});
   }
-  // Under it, what is done with the log of a stream.
+  // Under it, what is done with the log of a stream or of a source.
   ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + ui::TOOLBAR_ROW_STEP));
-  saveButton(i_input, i_look, i_output);
+  if (i_input.source) {
+    saveSource(*i_input.source, i_input, i_look, i_output);
+  } else {
+    saveStream(i_input, i_look, i_output);
+  }
   ImGui::EndGroup();
 
   if (i_input.devices) {

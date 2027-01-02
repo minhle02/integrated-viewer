@@ -116,6 +116,7 @@ if(UNIX)
 endif()
 if(NOT EMSCRIPTEN)
   target_sources(iv_platform_tests PRIVATE platform/DiskCacheStoreTest.cpp
+    platform/DiskFolderStoreTest.cpp
     platform/DiskFoldersTest.cpp
     platform/DiskKvBackendTest.cpp
     platform/FileConcatTest.cpp)
@@ -157,10 +158,10 @@ if(EMSCRIPTEN)
     platform/web/BrowserLoopTest.cpp
     platform/web/BrowserNavTest.cpp
     platform/web/BrowserOverlayTest.cpp
-    platform/web/BrowserRemoteTest.cpp
     platform/web/BrowserVideoTest.cpp
     platform/web/BrowserWorkerTest.cpp
     platform/web/OpfsCacheStoreTest.cpp
+    platform/web/OpfsFolderStoreTest.cpp
     platform/web/OpfsTempFileStoreTest.cpp
     platform/web/PageTitleTest.cpp)
   iv_add_test_js_library(iv_platform_tests BrowserTestFiles.js)
@@ -168,7 +169,6 @@ if(EMSCRIPTEN)
   iv_add_test_js_library(iv_platform_tests FakeFetch.js)
   iv_add_test_js_library(iv_platform_tests FakeLocalStorage.js)
   iv_add_test_js_library(iv_platform_tests FakeOpfs.js)
-  iv_add_test_js_library(iv_platform_tests FakeRemote.js)
   iv_add_test_js_library(iv_platform_tests FakeVideo.js)
   iv_add_test_js_library(iv_platform_tests FakeWorker.js)
   # The page's own script for the rail's buttons, as the page has it.
@@ -278,6 +278,10 @@ iv_add_test(iv_bridge_rpc_tests
     bridge/RemoteStreamerTest.cpp
     bridge/RpcBridgeTest.cpp
   DEPS iv_bridge_rpc)
+
+iv_add_test(iv_bridge_switch_tests
+  SOURCES bridge/EngineSwitchTest.cpp
+  DEPS iv_bridge_switch)
 
 iv_add_test(iv_logcat_engine_tests
   SOURCES
@@ -418,7 +422,8 @@ target_include_directories(iv_integration_tests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/logcat/engine")
 # Natively, the app's tests also run with an engine that a host runs.
 if(NOT EMSCRIPTEN)
-  target_link_libraries(iv_integration_tests PRIVATE iv_bridge_rpc iv_host)
+  target_link_libraries(iv_integration_tests PRIVATE
+    iv_bridge_rpc iv_bridge_switch iv_host)
   target_compile_definitions(iv_integration_tests PRIVATE IV_TEST_REMOTE)
   # A view's client through the host program, with the client's fake port.
   target_sources(iv_integration_tests PRIVATE integration/ClientHostTest.cpp)
@@ -527,9 +532,13 @@ if(IV_BUILD_UI)
       plugin/lua/LuaPagesTest.cpp plugin/lua/LuaHelperTest.cpp
       plugin/lua/LuaFuzzyTest.cpp
       plugin/lua/LuaLogPainterTest.cpp plugin/lua/LuaConfigTest.cpp
+      plugin/lua/LuaLogSourcesTest.cpp plugin/lua/LuaSystemTest.cpp
+      plugin/lua/LuaTempFilesTest.cpp plugin/lua/RemoteLogsExampleTest.cpp
     DEPS iv_plugin_lua iv_plugin_core)
   target_include_directories(iv_plugin_lua_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/plugin")
+  target_compile_definitions(iv_plugin_lua_tests
+    PRIVATE IV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
   iv_add_test(iv_plugin_host_tests
     SOURCES plugin/host/AaosPluginTest.cpp plugin/host/AdbSourceTest.cpp
@@ -588,6 +597,7 @@ if(IV_BUILD_UI)
       integrated/common/AutoStartTest.cpp
       integrated/common/FeatureLinksTest.cpp
       integrated/common/PanelOverlayTest.cpp
+      integrated/common/PluginTempFilesTest.cpp
       integrated/common/RailButtonsTest.cpp
       integrated/common/SettingsPartsTest.cpp
       integrated/common/ShellPartsTest.cpp
@@ -595,7 +605,9 @@ if(IV_BUILD_UI)
       integrated/common/WindowConfigAccessTest.cpp
       integrated/common/WindowLogAccessTest.cpp
       integrated/common/WindowLogPainterTest.cpp
+      integrated/common/WindowLogSourcesTest.cpp
       integrated/common/WindowLogcatPanelsTest.cpp
+      integrated/common/WindowSystemAccessTest.cpp
     DEPS iv_apps_integrated iv_imgui)
   # The fakes of the engine's tests: a store of strings, and a pool; and the
   # fake backend of the store's tests.

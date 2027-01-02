@@ -9,7 +9,7 @@
 namespace iv::web {
 
 // The files to open, and the clipboard. The files are those picked in the
-// browser's chooser, or the names of the host of a remote engine.
+// browser's chooser.
 class WebHost final : public logcat::Host {
  public:
   // Asks for files, and calls back once, later, with them, or with none.

@@ -42,7 +42,7 @@ This section lists what the user can do.
   - When no device is chosen and only one device is ready, that device is chosen.
   - The theme drop-down is at the right end. The app keeps the theme that the user picks between runs, as it does now.
 - The menu bar chooses the device for the stream. **Start** streams from the device that the menu bar shows.
-- A page with no way to the devices shows only the theme drop-down in the menu bar. The logcat top bar then has no second group, as now. Two pages are of this type: a web page whose site gives no host for adb, and a web page with a remote engine (`window.ivRemote`).
+- A page with no way to the devices shows only the theme drop-down in the menu bar. The logcat top bar then has no second group, as now. This is a web page whose site gives no host for adb.
 
 ### 1.3 A change of device during a stream
 
@@ -79,7 +79,6 @@ This section lists each target.
 | Desktop, macOS and Windows (the Logcat page of the integrated app) | The devices and the theme. | Yes. | A new process of `iv_integrated_desktop`, on its Logcat page, with the same `--adb`. |
 | Web, with the site's host for adb (`window.ivAdbHost`) | The devices and the theme. | Yes. | A new tab of `logcat-web/index.html`, at the same address. |
 | Web, with no host for adb | The theme only. | No: there are no devices. | No. |
-| Web, with a remote engine (`window.ivRemote`) | The theme only. | No: there are no devices. | No: the captures are on the remote host. |
 
 The VSCode extension does not change. It has its own TypeScript UI.
 

@@ -13,6 +13,7 @@
 #include "ComponentBindings.h"
 #include "LogFieldBindings.h"
 #include "LogPaintBindings.h"
+#include "LogSourceBindings.h"
 #include "LuaApi.h"
 #include "OptionBindings.h"
 #include "PluginContext.h"
@@ -190,6 +191,41 @@ int createConnectTask(lua_State* const o_lua) {
   return 1;
 }
 
+// Makes the task of onClosed of a source of logs, in protected mode. The
+// argument is the LogSourceClosed, as a light userdata. Gives the id, or nil if
+// too many tasks live.
+int createClosedTask(lua_State* const o_lua) {
+  const auto* const closed =
+      static_cast<const LogSourceClosed*>(lua_touserdata(o_lua, 1));
+  lua_settop(o_lua, 0);
+  LogSourceBindings::pushClosed(o_lua, *closed);
+  const std::optional<uint64_t> id =
+      Sandbox::contextOf(o_lua).scheduler->create(o_lua, 1, TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
+// Makes the task of onSave of a source of logs, in protected mode. The argument
+// is the LogSaveStart, as a light userdata. Gives the id, or nil if too many
+// tasks live.
+int createSaveTask(lua_State* const o_lua) {
+  const auto* const start =
+      static_cast<const LogSaveStart*>(lua_touserdata(o_lua, 1));
+  lua_settop(o_lua, 0);
+  const int32_t count = LogSourceBindings::pushSave(o_lua, *start);
+  const std::optional<uint64_t> id =
+      Sandbox::contextOf(o_lua).scheduler->create(o_lua, count,
+                                                  TASK_OWNER_PLUGIN);
+  if (!id) {
+    return 0;
+  }
+  lua_pushinteger(o_lua, static_cast<lua_Integer>(*id));
+  return 1;
+}
+
 // The call of onInput of an overlay: the function, and the event as a light
 // userdata. The event's table is made here, where an error is caught.
 int callWatch(lua_State* const o_lua) {
@@ -281,6 +317,7 @@ struct LuaPlugin::Impl {
       }
       held = {};
     }
+    LogSourceBindings::removeAll(context);
     StreamBindings::closeAll(context);
     context.adbHelper.reset();
   }
@@ -777,6 +814,46 @@ bool LuaPlugin::finishExec(const ExecDone& i_done) {
 bool LuaPlugin::finishScan(LogScanDone& o_done) {
   Impl& impl = *m_impl;
   return impl.scheduler && impl.scheduler->deliverScan(o_done);
+}
+
+bool LuaPlugin::logSourceClosed(const LogSourceClosed& i_closed) {
+  Impl& impl = *m_impl;
+  auto& sources = impl.context.logSources;
+  const auto found = sources.find(i_closed.source);
+  if (found == sources.end()) {
+    return false;
+  }
+  if (impl.isOn() && found->second.closed != PluginContext::NO_REF) {
+    LogSourceClosed closed = i_closed;
+    lua_pushcfunction(impl.lua, createClosedTask);
+    lua_pushlightuserdata(impl.lua, &closed);
+    impl.startMade("too many tasks, onClosed of a log source is dropped");
+  }
+  // Not found->second: onClosed may have removed the source.
+  if (impl.isOn() && i_closed.end != LOG_SOURCE_END_REPLACED) {
+    LogSourceBindings::forget(impl.lua, i_closed.source);
+  }
+  return true;
+}
+
+bool LuaPlugin::startLogSave(const LogSaveStart& i_start) {
+  Impl& impl = *m_impl;
+  const auto& sources = impl.context.logSources;
+  const auto found = sources.find(i_start.source);
+  if (!impl.isOn() || found == sources.end() ||
+      found->second.save == PluginContext::NO_REF) {
+    return false;
+  }
+  LogSaveStart start = i_start;
+  lua_pushcfunction(impl.lua, createSaveTask);
+  lua_pushlightuserdata(impl.lua, &start);
+  const std::optional<uint64_t> id =
+      impl.made("too many tasks, onSave of a log source is dropped");
+  if (!id) {
+    return false;
+  }
+  impl.runNew(*id);
+  return true;
 }
 
 void LuaPlugin::editLogField(const LogFieldText& i_field) {

@@ -1,12 +1,14 @@
 #include "iv/logcat/app/save/SaveUpdate.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "iv/base/PathText.h"
+#include "iv/mvu/Overloaded.h"
 
 namespace iv::logcat {
 namespace {
@@ -25,7 +27,8 @@ std::string suggestedNameOf(const VolumeFiles& i_files) {
 void write(VolumeFiles i_files, std::filesystem::path i_destination,
            SaveState& o_state, Outs& o_out) {
   o_out.emplace_back(SaveWriteWanted{i_files, i_destination});
-  o_state.phase = SaveWriting{std::move(i_files), std::move(i_destination)};
+  o_state.phase =
+      SaveWriting{std::move(i_files), std::move(i_destination), {}, {}};
 }
 
 // One function for each message. A message without one stops the build.
@@ -76,6 +79,36 @@ void on(const SaveFinished& i_msg, SaveState& o_state, Outs&) {
   }
 }
 
+void on(const SaveSourcePressed& i_msg, SaveState& o_state, Outs& o_out) {
+  if (!SaveUpdate::isBusy(o_state) && !i_msg.files.files.empty()) {
+    o_state.phase = SaveWriting{.source = i_msg.files.source};
+    o_out.emplace_back(SaveSourceWanted{i_msg.files});
+  }
+}
+
+void on(const SourceSaveChanged& i_msg, SaveState& o_state, Outs&) {
+  auto* const writing = std::get_if<SaveWriting>(&o_state.phase);
+  if (writing == nullptr) {
+    return;
+  }
+  std::visit(mvu::Overloaded{
+                 [writing](const SourceSaving& i_saving) {
+                   writing->done = i_saving.done;
+                 },
+                 [&o_state](const SourceSaved& i_saved) {
+                   o_state.phase =
+                       SaveSaved{0U, base::PathText::fromUtf8(i_saved.name)};
+                 },
+                 [&o_state](const SourceNotSaved& i_failed) {
+                   o_state.phase = SaveFailed{i_failed.why};
+                 },
+                 [&o_state](const SourceSaveCancelled&) {
+                   o_state.phase = SaveIdle{};
+                 },
+             },
+             i_msg.to);
+}
+
 void on(const SaveDismissed&, SaveState& o_state, Outs&) {
   if (!SaveUpdate::isBusy(o_state)) {
     o_state.phase = SaveIdle{};
@@ -87,6 +120,11 @@ void on(const SaveDismissed&, SaveState& o_state, Outs&) {
 bool SaveUpdate::isBusy(const SaveState& i_state) {
   return std::holds_alternative<SaveChoosing>(i_state.phase) ||
          std::holds_alternative<SaveWriting>(i_state.phase);
+}
+
+bool SaveUpdate::isSaving(const SaveState& i_state, const uint64_t i_source) {
+  const auto* const writing = std::get_if<SaveWriting>(&i_state.phase);
+  return writing != nullptr && writing->source == i_source;
 }
 
 SaveKind SaveUpdate::kindOf(const SaveState& i_state,

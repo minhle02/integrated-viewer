@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -19,13 +20,15 @@ struct SaveChoosing {
 };
 // The files are being written.
 struct SaveWriting {
-  VolumeFiles files;
-  std::filesystem::path destination;
+  VolumeFiles files{};  // none: a source saves its own log
+  std::filesystem::path destination{};
+  std::optional<double> done{};      // from 0 to 1, if it is known
+  std::optional<uint64_t> source{};  // the one that saves, if one does
 };
 // The last save went well, until the user does something else with the logs.
 struct SaveSaved {
-  uint64_t bytes = 0U;  // 0 if the size is not known
-  std::filesystem::path destination;
+  uint64_t bytes = 0U;                // 0 if the size is not known
+  std::filesystem::path destination;  // empty if it has no name
 };
 struct SaveFailed {
   base::Error error;

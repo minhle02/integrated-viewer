@@ -12,7 +12,7 @@ A **module** is one CMake library. The build keeps each module in its own folder
 |---|---|---|
 | Front ends | Draw the state of the app. Turn input into messages. | `logcat/ui`, `ui-kit`, `ui-window`, `logcat/client`, and the TypeScript UI of VSCode |
 | App | Decide what the user sees. Hold the filters, the files, the scroll position, the selection and the bookmarks. | `logcat/app`, `mvu`, `table-model` |
-| Engine | Index, cache, filter and search logs. | `logcat/api`, `logcat/engine`, `logcat/core`, `logcat/wire`, `bridge/local`, `bridge/rpc` |
+| Engine | Index, cache, filter and search logs. | `logcat/api`, `logcat/engine`, `logcat/core`, `logcat/wire`, `bridge/local`, `bridge/rpc`, `bridge/switch` |
 | Platform | Open and make files. Run threads. Reach devices. | `ports`, `platform`, `device`, `adb`, `logcat/capture`, `base` |
 
 Two more parts are next to the layers:
@@ -157,6 +157,7 @@ flowchart TB
 | `iv_logcat_capture` | `iv_adb`, `iv_io`, `iv_logcat_api`, `iv_logcat_core`, `iv_ports` | UI, OS calls |
 | `iv_bridge_local` | `iv_logcat_api`, `iv_logcat_engine` | anything but giving the app an engine in its own process |
 | `iv_bridge_rpc` | `iv_logcat_api`, `iv_logcat_wire`, `iv_ports` | the network. It receives a link |
+| `iv_bridge_switch` | `iv_logcat_api`, `iv_ports` | what an engine is made of. It receives the engines |
 | `iv_logcat_app` | `iv_logcat_api`, `iv_logcat_core`, `iv_mvu`, `iv_ports`, `iv_table_model` | ImGui, OS calls, the engine |
 | `iv_logcat_client` | `iv_logcat_app`, `iv_bridge_rpc`, FlatBuffers | ImGui, the engine |
 | `iv_logcat_ui` | `iv_logcat_app`, `iv_ui_kit`, Dear ImGui | log processing |
@@ -261,7 +262,7 @@ classDiagram
 | `DeviceService`, `ServerLauncher` | The devices, and the program that starts their server | `AdbDeviceService`, `ProcessServerLauncher` |
 | `Reactor` | The channels to the adb server and to programs, and the timers of the device loop. Nothing in it waits. | `PollReactor`, `BrowserReactor` |
 | `Executor`, `Task` | Run work on threads, by priority | `ThreadPool` |
-| `ByteLink` | Send one whole message to the other end of a connection | `BrowserRemote`, `FrameLink` |
+| `ByteLink` | Send one whole message to the other end of a connection | `HelperEngine`, `FrameLink` |
 | `PipeIn`, `PipeOut` | The ends of a pipe | `StdioPipes` |
 
 - A `ByteSource` only reads. Any thread may call `FileSystem::open`.
@@ -277,6 +278,7 @@ enum VolumeId : uint8_t {
   VOLUME_ID_FILES = 0,  // the user's own: on disk, or picked in a browser
   VOLUME_ID_CAPTURES,   // the logs the app wrote from streams
   VOLUME_ID_HOST,       // those a remote host serves
+  VOLUME_ID_TEMP,       // those the plugins' helpers made
   VOLUME_ID_MAX,
 };
 
@@ -296,12 +298,12 @@ This section says which file system opens the files of each volume.
 
 The engine opens every file through one `FileSystem`. An app gives the engine a `RoutedFileSystem` ([RoutedFileSystem.h](../../../modules/platform/include/iv/platform/RoutedFileSystem.h)). The `RoutedFileSystem` sends each `FileRef` to the file system of its volume. A volume that the app does not route is "not found".
 
-| App | `FILES` | `CAPTURES` | `HOST` |
-|---|---|---|---|
-| Desktop | `StdFileSystem` | `DiskTempFileStore` | — |
-| Command line | `StdFileSystem` | — | — |
-| Web, with its own engine | `BrowserFileSystem` | `OpfsTempFileStore`, if the page offers devices | — |
-| `iv_logcat_host` | `StdFileSystem`, only with `--open-paths` | `DiskTempFileStore`, only with `--streams` | `VirtualFileSystem` |
+| App | `FILES` | `CAPTURES` | `HOST` | `TEMP` |
+|---|---|---|---|---|
+| Desktop | `StdFileSystem` | `DiskTempFileStore` | — | `DiskFolderStore` |
+| Command line | `StdFileSystem` | — | — | — |
+| Web, with its own engine | `BrowserFileSystem` | `OpfsTempFileStore`, if the page offers devices | — | `OpfsFolderStore` |
+| `iv_logcat_host` | `StdFileSystem`, only with `--open-paths` | `DiskTempFileStore`, only with `--streams` | `VirtualFileSystem` | — |
 
 ```mermaid
 flowchart LR
@@ -463,7 +465,7 @@ sequenceDiagram
 
 ### 6.4 Other apps
 
-- **Web.** `main` returns. The loop then continues through callbacks. So the objects live in a `WebApp` on the heap, for as long as the page is open. Nothing may rely on a destructor to save data. A `Wiring` object is chosen once. It gives the engine, the file chooser, the volumes and the streamer. `LocalWiring` is for an engine in the page. `RemoteWiring` is for an engine that a host runs. See [web](../web/DESIGN.md).
+- **Web.** `main` returns. The loop then continues through callbacks. So the objects live in a `WebApp` on the heap, for as long as the page is open. Nothing may rely on a destructor to save data. A `Wiring` object gives the engine of the page, the file chooser, the volumes and the streamer. See [web](../web/DESIGN.md).
 - **Command line.** `iv_cli` makes a `StdFileSystem`, a pool and an engine through `LocalBridge`.
 - **`iv_logcat_host`.** It reads its arguments. It takes control of stdin and stdout. It makes its ports. It runs a `HostProgram`. See [remote-engine](../remote-engine/DESIGN.md).
 - **VSCode.** The app runs in WebAssembly as an `AppClient`. The engine runs in `iv_logcat_host`. See [vscode](../vscode/DESIGN.md).
@@ -558,6 +560,7 @@ The public headers of each module show what it gives. This table says what each 
 | `logcat/capture` | `CaptureService`: streams the logs of devices into captures |
 | `bridge/local` | `LocalBridge`: an engine in the process of the app |
 | `bridge/rpc` | `RpcBridge` and `RemoteStreamer`: an engine and a streamer at the other end of a link |
+| `bridge/switch` | `EngineSwitch`: one engine for the app, in front of a local one and a remote one |
 | `host` | `HostProgram`, `HostEngine`, `VirtualFileSystem`, the frames and their codecs |
 | `logcat/app` | the Elm layer, one folder for each feature: files, rows, log, filters, search, copy, bookmarks, stream, explorer, save, volumes |
 | `logcat/client` | `AppClient`: the app for a UI in another language, with `view.fbs` |

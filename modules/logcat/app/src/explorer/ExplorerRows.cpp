@@ -1,7 +1,10 @@
 #include "iv/logcat/app/explorer/ExplorerRows.h"
 
 #include <algorithm>
+#include <utility>
 #include <variant>
+
+#include "iv/base/PathText.h"
 
 namespace iv::logcat {
 namespace {
@@ -12,11 +15,46 @@ bool within(const std::filesystem::path& i_path,
   return ends.in1 == i_folder.end();
 }
 
+// Whether files of folders are ticked, and none of a source.
+bool onlyFolders(const ExplorerState& i_state) {
+  return !i_state.ticked.empty() &&
+         ExplorerRows::tickCount(i_state) == i_state.ticked.size();
+}
+
 // Whether a root is the one its volume always shows.
 bool isFixed(const ExplorerState& i_state, const FolderRef& i_root) {
   const VolumeSpec* const volume =
       ExplorerRows::volumeOf(i_state, i_root.volume);
   return volume != nullptr && volume->root == i_root.path;
+}
+
+void addSource(const ExplorerSource& i_source,
+               std::vector<ExplorerRow>& o_rows) {
+  const SourceEntry& entry = i_source.entry;
+  ExplorerRow root;
+  root.kind = EXPLORER_ROW_FOLDER;
+  root.name = base::PathText::fromUtf8(entry.title);
+  root.root = true;
+  root.expanded = i_source.expanded;
+  root.ticked = i_source.ticked.size() == entry.files.size();
+  root.source = entry.id;
+  root.download = ExplorerRows::isDownload(entry);
+  o_rows.push_back(std::move(root));
+  if (!i_source.expanded) {
+    return;
+  }
+  for (size_t index = 0U; index < entry.files.size(); ++index) {
+    ExplorerRow row;
+    row.kind = EXPLORER_ROW_FILE;
+    row.volume = entry.files[index].volume;
+    row.path = entry.files[index].path;
+    row.name = row.path.filename();
+    row.depth = 1U;
+    row.ticked = i_source.ticked.contains(index);
+    row.source = entry.id;
+    row.index = index;
+    o_rows.push_back(std::move(row));
+  }
 }
 
 struct Walk {
@@ -104,7 +142,18 @@ struct Walk {
 std::vector<ExplorerRow> ExplorerRows::of(const ExplorerState& i_state) {
   std::vector<ExplorerRow> rows;
   const Walk walk{i_state, rows};
+  bool sourcesAdded = false;
+  const auto addSources = [&] {
+    if (!std::exchange(sourcesAdded, true)) {
+      for (const ExplorerSource& source : i_state.sources) {
+        addSource(source, rows);
+      }
+    }
+  };
   for (const FolderRef& root : i_state.roots) {
+    if (!isFixed(i_state, root)) {
+      addSources();
+    }
     // A root is shown by its whole path, so two with one name differ, unless
     // its volume has a name for it.
     const VolumeSpec* const volume = volumeOf(i_state, root.volume);
@@ -112,7 +161,49 @@ std::vector<ExplorerRow> ExplorerRows::of(const ExplorerState& i_state) {
     walk.folder(root, named ? std::filesystem::path(volume->label) : root.path,
                 0U, true);
   }
+  addSources();
   return rows;
+}
+
+const ExplorerSource* ExplorerRows::sourceOf(const ExplorerState& i_state,
+                                             const uint64_t i_id) {
+  const auto found = std::ranges::find_if(
+      i_state.sources,
+      [i_id](const ExplorerSource& i_one) { return i_one.entry.id == i_id; });
+  return found == i_state.sources.end() ? nullptr : &*found;
+}
+
+const ExplorerSource* ExplorerRows::tickedSource(const ExplorerState& i_state) {
+  const ExplorerSource* only = nullptr;
+  for (const ExplorerSource& source : i_state.sources) {
+    if (source.ticked.empty()) {
+      continue;
+    }
+    if (only != nullptr) {
+      return nullptr;
+    }
+    only = &source;
+  }
+  return i_state.ticked.empty() ? only : nullptr;
+}
+
+size_t ExplorerRows::tickCount(const ExplorerState& i_state) {
+  size_t count = i_state.ticked.size();
+  for (const ExplorerSource& source : i_state.sources) {
+    count += source.ticked.size();
+  }
+  return count;
+}
+
+bool ExplorerRows::openable(const ExplorerState& i_state) {
+  return tickedSource(i_state) != nullptr || onlyFolders(i_state);
+}
+
+bool ExplorerRows::isDownload(const SourceEntry& i_source) {
+  return !i_source.files.empty() &&
+         std::ranges::all_of(i_source.files, [](const ports::FileRef& i_file) {
+           return i_file.volume == ports::VOLUME_ID_TEMP;
+         });
 }
 
 bool ExplorerRows::canOpenFolders(const ExplorerState& i_state) {
@@ -136,13 +227,17 @@ const VolumeSpec* ExplorerRows::tickedVolume(const ExplorerState& i_state) {
 }
 
 bool ExplorerRows::savable(const ExplorerState& i_state) {
+  if (const ExplorerSource* const source = tickedSource(i_state)) {
+    return source->entry.canSave;
+  }
   const VolumeSpec* const volume = tickedVolume(i_state);
-  return volume != nullptr && volume->save != SAVE_KIND_NONE;
+  return onlyFolders(i_state) && volume != nullptr &&
+         volume->save != SAVE_KIND_NONE;
 }
 
 bool ExplorerRows::deletable(const ExplorerState& i_state) {
   const VolumeSpec* const volume = tickedVolume(i_state);
-  return volume != nullptr && volume->deletesFiles;
+  return onlyFolders(i_state) && volume != nullptr && volume->deletesFiles;
 }
 
 std::vector<ports::FileRef> ExplorerRows::filesUnder(

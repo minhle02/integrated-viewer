@@ -13,6 +13,10 @@ class BrowserWindow {
   // a click: browsers refuse a new tab otherwise.
   static bool openPage(const std::string& i_fragment);
 
+  // Opens a URL in a new tab, which has no way back to this page. False if the
+  // browser refused, as openPage.
+  static bool openUrl(const std::string& i_url);
+
   // The text after "#<i_key>=" in the fragment of this page's address, decoded
   // as the address has it, or none. The fragment is then taken out of the
   // address, so that a reload does not find it again.

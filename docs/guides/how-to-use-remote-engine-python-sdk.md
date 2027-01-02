@@ -158,9 +158,9 @@ Without a `log_level` argument, the engine uses the level of the logger `ivlogca
 
 This section tells you how the web viewer reaches your host.
 
-The web viewer goes into remote mode when `window.ivRemote` is set before it starts. The interface is in [IvRemote.ts](../../apps/web-common/server/src/IvRemote.ts).
+A plugin connects the viewer to your host, on the web and on desktop. The plugin adds the logs with `logcat.addSource`, and a helper of the plugin carries the bytes of the engine. So the user stays in the viewer. See [log source](../features/log-source/DESIGN.md).
 
-Our `host.js` sets `window.ivRemote` when the address of the page has `?ticket=<ticket>`. Then it opens a WebSocket to `/remote` on the origin of the page. [remote.ts](../../apps/web-common/server/src/remote.ts) holds that code. It uses this protocol:
+The example plugin [remote-logs](../../sdk/lua/examples/remote-logs/README.md) connects to the example host. Its helper opens a WebSocket to `/remote` of the server. It uses this protocol:
 
 - Binary messages are the engine's bytes, in both directions.
 - Text messages are JSON. They are the API of the example host:
@@ -174,11 +174,7 @@ Our `host.js` sets `window.ivRemote` when the address of the page has `?ticket=<
 <- {"url": "/remote/save/<token>"}
 ```
 
-To open the "put in order" dialog when the viewer starts, set `openFilesAtStart: true` on `window.ivRemote`. The viewer then calls `chooseFiles()` one time and shows the dialog with the names. Any other value shows no dialog.
-
-To show the ticket at the left end of the menu bar and in the title of the tab, set `title` on `window.ivRemote`, such as `title: "AAOS-48213"`. The viewer reads it one time, at the start. The user can select it and copy it, but cannot change it.
-
-You can use this protocol, or write your own `host.js` with your own `window.ivRemote`. To serve the viewer, see [Adding the web viewer to your site](how-to-integrate-web.md).
+You can use this protocol, or write your own in the helper of your plugin. To serve the viewer, see [Adding the web viewer to your site](how-to-integrate-web.md).
 
 ## 8. What a viewer can reach
 
@@ -209,7 +205,13 @@ This section tells you how to run the example host with the web viewer.
    npm run serve
    ```
 
-3. Open `https://localhost:8443/logcat-web/?ticket=android-logs`. The ticket is the name of the zip without `.zip`.
+3. Copy the folder `sdk/lua/examples/remote-logs` to `dist/web/logcat-web/plugins`. In `dist/web/logcat-web/host.js`, add this line at the start:
+
+   ```js
+   window.ivPlugins = ['plugins/remote-logs'];
+   ```
+
+4. Open `https://localhost:8443/logcat-web/`, then **Tickets** in the rail. Type `android-logs`, and press a button. The ticket is the name of the zip without `.zip`.
 
 ## 10. Messages, if you need them
 

@@ -23,6 +23,7 @@ The types are the only list of the calls. This file does not repeat them.
 | [app-manager](examples/app-manager/main.lua) | A page with a list, a filter field and shell commands |
 | [search-groups](examples/search-groups/main.lua) | Colors in the rows of the log and of the search results |
 | [tag-suggestions](examples/tag-suggestions/main.lua) | Suggestions in the Tag field, and a panel on the Logcat page |
+| [remote-logs](examples/remote-logs/README.md) | Logs of a server: a download with progress, a remote engine, and the **Save** of each |
 
 ## 2. Where plugins run
 

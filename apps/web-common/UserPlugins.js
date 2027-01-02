@@ -34,6 +34,10 @@
     return new Uint8Array(await response.arrayBuffer());
   };
   const loadUserPlugins = async () => {
+    if (window.ivRemote !== undefined) {
+      console.error('window.ivRemote does nothing now. A plugin adds the logs ' +
+          'of a server: see sdk/lua/examples/remote-logs.');
+    }
     const urls = Array.isArray(window.ivPlugins) ? window.ivPlugins : [];
     const folders = [];
     const packs = [];

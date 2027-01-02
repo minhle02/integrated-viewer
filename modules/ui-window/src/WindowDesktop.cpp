@@ -16,6 +16,14 @@ void Window::setClipboard(const std::string& i_text) {
   SDL_SetClipboardText(i_text.c_str());
 }
 
+std::expected<void, base::Error> Window::openUrl(const std::string& i_url) {
+  if (!SDL_OpenURL(i_url.c_str())) {
+    return std::unexpected(
+        base::Error{base::ERROR_CODE_UNKNOWN, SDL_GetError()});
+  }
+  return {};
+}
+
 bool Window::waitForWork() {
   SDL_Event event;
   if (m_framesLeft == 0U) {

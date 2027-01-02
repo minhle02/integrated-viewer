@@ -6,6 +6,7 @@
 #include "iv/logcat/app/Cmd.h"
 #include "iv/logcat/app/FileDialogs.h"
 #include "iv/logcat/app/Host.h"
+#include "iv/logcat/app/SourceActions.h"
 #include "iv/logcat/app/volumes/Volumes.h"
 #include "iv/mvu/Dispatch.h"
 #include "iv/mvu/EffectRunner.h"
@@ -29,6 +30,10 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
                 Streamer* const i_streamer = nullptr,
                 kvstorage::Store* const i_store = nullptr);
 
+  // Who does what the user asks of a source. It must outlive this object.
+  // Without one, the save of a source fails.
+  void setSources(SourceActions& i_sources);
+
   void run(const Cmd& i_cmd, const mvu::Dispatch<AppMsg>& i_dispatch) override;
 
  private:
@@ -43,6 +48,7 @@ class LogcatEffects final : public mvu::EffectRunner<Cmd, AppMsg> {
   FileDialogs* m_dialogs;
   Streamer* m_streamer;
   kvstorage::Store* m_store;
+  SourceActions* m_sources = nullptr;
 };
 
 }  // namespace iv::logcat

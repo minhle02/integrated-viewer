@@ -37,6 +37,10 @@ struct FilesRemoved {
 };
 // The files are in order: open them.
 struct FilesOpenPressed {};
+// Open these, in this order, with no question to the user.
+struct FilesGiven {
+  std::vector<ports::FileRef> files;  // in time order, oldest first
+};
 // Forget the files being put in order.
 struct FilesCancelPressed {};
 // Close what is open.
@@ -61,9 +65,9 @@ struct FilesErrored {
 
 using FilesMsg =
     std::variant<FilesBrowsePressed, FilesChosen, FilesArrangePressed,
-                 FilesMoved, FilesRemoved, FilesOpenPressed, FilesCancelPressed,
-                 FilesClosePressed, FilesProgressed, FilesFinished,
-                 FilesErrored, FilesReplaced, FilesCheckProgressed,
-                 FilesChecked>;
+                 FilesMoved, FilesRemoved, FilesOpenPressed, FilesGiven,
+                 FilesCancelPressed, FilesClosePressed, FilesProgressed,
+                 FilesFinished, FilesErrored, FilesReplaced,
+                 FilesCheckProgressed, FilesChecked>;
 
 }  // namespace iv::logcat

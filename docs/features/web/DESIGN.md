@@ -34,31 +34,31 @@ This section lists the rules that the web design follows.
 
 This section shows the main parts and how they work together.
 
-### 2.1 Two wirings
+### 2.1 The wiring
 
-This section explains how the app picks its wiring. A **wiring** is the group of parts that the app uses for the engine, the files and the devices.
+This section explains how the app gets its parts. The **wiring** is the group of parts that the app uses for the engine, the files and the devices.
 
-When it starts, `WebApp` picks one wiring. Before the app starts, `logcat-web/index.html` loads the site's `host.js`, if there is one.
+Before the app starts, `logcat-web/index.html` loads the site's `host.js`, if there is one.
 
 ```mermaid
 flowchart TB
-    Start["WebApp"] -->|"window.ivRemote is set"| Remote["RemoteWiring"]
-    Start -->|"else"| Local["LocalWiring"]
-    Local --> LE["engine in the page<br/>LocalBridge, ThreadPool, OpfsCacheStore"]
-    Local --> LF["picked files<br/>BrowserFilePicker, BrowserFileSystem"]
-    Local -->|"window.ivAdbHost is set"| LD["devices<br/>BrowserReactor, AdbDeviceService,<br/>OpfsTempFileStore, CaptureService"]
-    Remote --> RE["engine on the server<br/>RpcBridge over BrowserRemote"]
-    Remote --> RF["the host's files<br/>RemoteFilePicker, RemoteHostFiles"]
+    Start["WebApp"] --> Wiring
+    Wiring --> LE["engine in the page<br/>LocalBridge, ThreadPool, OpfsCacheStore"]
+    Wiring --> LF["picked files<br/>BrowserFilePicker, BrowserFileSystem"]
+    Wiring -->|"window.ivAdbHost is set"| LD["devices<br/>BrowserReactor, AdbDeviceService,<br/>OpfsTempFileStore, CaptureService"]
+    Start --> Switch["EngineSwitch"]
+    Switch --> LE
+    Switch -->|"a plugin adds a source with an engine"| RE["engine on a server<br/>RpcBridge over a Worker"]
 ```
 
-| | `LocalWiring` | `RemoteWiring` |
-|---|---|---|
-| Engine | `LocalBridge` in the page, on the pool | `RpcBridge` over `BrowserRemote` |
-| Files chosen | The user picks them, volume `FILES` | The host gives the names, volume `HOST` |
-| Streams | Only if `window.ivAdbHost` is set. Then either all the device parts exist, or none do. | None |
-| Explorer | Captures of earlier streams, saved as downloads | The host's files, if the host offers `list` |
+| Part | What the wiring gives |
+|---|---|
+| Engine | `LocalBridge` in the page, on the pool |
+| Files chosen | The user picks them, volume `FILES` |
+| Streams | Only if `window.ivAdbHost` is set. Then either all the device parts exist, or none do. |
+| Explorer | Captures of earlier streams, saved as downloads |
 
-The declarations are in [Wiring.h](../../../apps/logcat-web/Wiring.h), [LocalWiring.h](../../../apps/logcat-web/LocalWiring.h) and [RemoteWiring.h](../../../apps/logcat-web/RemoteWiring.h).
+The declaration is in [Wiring.h](../../../apps/logcat-web/Wiring.h). A plugin can also show the log of an engine on a server. See [log source](../log-source/DESIGN.md).
 
 ### 2.2 Open the page
 
@@ -220,16 +220,14 @@ This section lists the other browser parts and what each one does.
 |---|---|---|
 | `OpfsCacheStore` | `CacheStore` | Stores caches in the private file system of the origin (OPFS), under `iv_cache/`. It makes one folder for each identity. A lock file lets only one tab write a cache. One thread of the store does all the work. At the start, `removeAll` removes every cache whose lock is free. |
 | `OpfsTempFileStore` | `TempFileStore` | Stores the captures in `temp-live-run`. Stores the files made for downloads in `temp-save`. |
+| `OpfsFolderStore` | `FolderStore` | Opens the files that the Workers of plugins write in `temp-plugin`, and makes and removes their folders. It uses the thread of the store of `temp-save`. |
 | `BrowserReactor` | `ports::Reactor` | Gives the device loop its channels to adb through `window.ivAdbHost`. `BrowserReactor::isOffered()` tells whether the page has an adb host. |
 | `BrowserDownload` | | Starts a download of a file in OPFS |
-| `BrowserRemote` | `ByteLink` | Provides a link over `window.ivRemote`. It runs on the main thread. |
-| `RemoteFilePicker` | | Turns the names from `ivRemote.chooseFiles()` into the chosen files |
-| `RemoteHostFiles` | | Lists and saves the host's files. It uses `ivRemote.list` and `ivRemote.save`. |
 | `WebHost` | `Host` | Chooses files with the function that the wiring provides |
 
 - When it starts, the app removes captures older than 3 days. It also removes download files older than 24 hours. The app cannot remove a download file when the browser takes it, because the app does not know when the browser is done.
 - To save captures, the app joins them into one file in `temp-save` on the pool. Then it starts the download on the main thread.
-- A site implements the interface for `window.ivRemote`. The interface is in [IvRemote.ts](../../../apps/web-common/server/src/IvRemote.ts). The interface for `window.ivAdbHost` is in [IvAdbHost.ts](../../../apps/web-common/server/src/IvAdbHost.ts).
+- A site implements the interface for `window.ivAdbHost`. The interface is in [IvAdbHost.ts](../../../apps/web-common/server/src/IvAdbHost.ts).
 
 ### 3.3 The window
 

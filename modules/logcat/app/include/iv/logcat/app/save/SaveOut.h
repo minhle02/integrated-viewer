@@ -5,6 +5,7 @@
 #include <variant>
 #include <vector>
 
+#include "iv/logcat/app/explorer/SourceEntry.h"
 #include "iv/logcat/app/volumes/VolumeFiles.h"
 
 // What the save feature asks of its parent.
@@ -23,6 +24,13 @@ struct SaveWriteWanted {
   std::filesystem::path destination;
 };
 
-using SaveOut = std::variant<SaveChooseWanted, SaveWriteWanted>;
+// Let the source save these files, and send SourceSaveChanged as it goes, until
+// the save ends.
+struct SaveSourceWanted {
+  SourceFiles files;
+};
+
+using SaveOut =
+    std::variant<SaveChooseWanted, SaveWriteWanted, SaveSourceWanted>;
 
 }  // namespace iv::logcat

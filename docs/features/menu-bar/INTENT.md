@@ -42,7 +42,7 @@ This section lists what the user can do.
 
 - The integrator gives the title when the app starts:
   - On the desktop, with the start option `--title TEXT`.
-  - On a web page, with `window.ivRemote.title`, or with `window.ivTitle` on a page with no remote engine. The page reads it once, when it starts.
+  - On a web page, with `window.ivTitle`. The page reads it once, when it starts.
 - The title is at the left end of the menu bar. It is bold, in the blue mark color of the theme. It has no frame.
 - The user can select the title and copy it: a drag or a double-click selects, Ctrl+C (⌘C on macOS) copies, and a right-click opens a menu with **Copy**. The user cannot change the title.
 - The title is not wider than 360 points. A longer title scrolls while the user selects. **Copy** copies all of the selection. A tooltip shows all of the title.
@@ -109,7 +109,6 @@ This section lists each target.
 | Integrated app, web | `window.ivTitle` | Yes, with the site's host for adb. | Yes, as on the desktop. |
 | Standalone app, web, with the site's host for adb | `window.ivTitle` | Yes. | No. |
 | Standalone app, web, with no host for adb | `window.ivTitle` | No. | No. |
-| Standalone app, web, with a remote engine | `window.ivRemote.title` | No. | No. |
 
 The VSCode extension does not change. It has its own TypeScript UI. The scrcpy viewer and the terminal have no app of their own, so they have no title.
 

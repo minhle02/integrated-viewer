@@ -49,10 +49,21 @@ void ivWebOpfsList(const char* const i_folder, void* const o_list,
                    em_proxying_ctx* const i_context, double* const o_value,
                    char* const o_error);
 // Answers 0 if the file was removed, 1 if it is held open and so left, and 2 if
-// it was not there. Neither of the last two is a failure.
+// it was not there. Neither of the last two is a failure. i_isFolder: the name
+// is of a folder, which goes with all that is in it.
 void ivWebOpfsRemove(const char* const i_folder, const char* const i_name,
-                     em_proxying_ctx* const i_context, double* const o_value,
-                     char* const o_error);
+                     const int32_t i_isFolder, em_proxying_ctx* const i_context,
+                     double* const o_value, char* const o_error);
+// Makes the folder i_name in i_folder, which is made too. Answers 0, or -1 if
+// it is there already.
+void ivWebOpfsMakeFolder(const char* const i_folder, const char* const i_name,
+                         em_proxying_ctx* const i_context,
+                         double* const o_value, char* const o_error);
+// Calls ivWebOpfsListed, with the name and two zeros, for every folder of the
+// folder. One that is not there has none.
+void ivWebOpfsListFolders(const char* const i_folder, void* const o_list,
+                          em_proxying_ctx* const i_context,
+                          double* const o_value, char* const o_error);
 // Answers 1 if a writer holds the file, in this tab or another, 0 if not, and
 // -1 if it is not there.
 void ivWebOpfsIsWritten(const char* const i_folder, const char* const i_name,
@@ -82,6 +93,9 @@ namespace iv::platform {
 
 // What ivWebOpfsSize answers for a file that is not there.
 constexpr double OPFS_SIZE_NO_FILE = -1.0;
+// What ivWebOpfsRemove answers besides 0, which is removed.
+constexpr double OPFS_REMOVE_HELD = 1.0;
+constexpr double OPFS_REMOVE_ABSENT = 2.0;
 // The most read at once. A larger read takes several.
 constexpr uint64_t OPFS_MOST_AT_ONCE = uint64_t{1} << 24U;
 
