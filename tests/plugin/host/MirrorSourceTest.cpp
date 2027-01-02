@@ -21,7 +21,9 @@ class FakeHelpers final : public ProcessHelpers {
  public:
   std::shared_ptr<DeviceStream> spawn(ProcessRequest /*i_request*/) override {
     streams.push_back(std::make_shared<FakeStream>());
-    streams.back()->open();
+    if (opens) {
+      streams.back()->open();
+    }
     return streams.back();
   }
   bool serveAdb(const DeviceStream& i_stream) override {
@@ -34,6 +36,7 @@ class FakeHelpers final : public ProcessHelpers {
   }
   void dropMirrors() override { mirrors = nullptr; }
 
+  bool opens = true;  // else the test opens each stream
   std::vector<std::shared_ptr<FakeStream>> streams;
   const DeviceStream* adb = nullptr;
   const DeviceStream* mirrors = nullptr;
@@ -41,7 +44,8 @@ class FakeHelpers final : public ProcessHelpers {
 
 // A plugin "lab" with a source "far" of each kind, whose connect functions are
 // the same one.
-void writeLab(const TempFolder& i_folder, const std::string& i_connect) {
+void writeLab(const TempFolder& i_folder, const std::string& i_connect,
+              const std::string& i_mirrorFields = {}) {
   i_folder.write("lab/plugin.toml",
                  "name = \"lab\"\nentry_point = \"main.lua\"\n"
                  "files = [\"main.lua\"]\nassets = [\"tunnel\"]\n");
@@ -53,7 +57,8 @@ void writeLab(const TempFolder& i_folder, const std::string& i_connect) {
           "plugin.registerAdbSource{ id = \"far\", title = \"Far adb\", "
           "connect = connect }\n"
           "plugin.registerMirrorSource{ id = \"far\", title = \"Far mirror\", "
-          "connect = connect }\n");
+          "connect = connect" +
+          i_mirrorFields + " }\n");
 }
 
 constexpr const char* SHARED = R"(
@@ -158,6 +163,64 @@ TEST_CASE("MirrorSource: one helper serves adb and the mirrors") {
   CHECK_FALSE(host.mirrorFault().has_value());
 }
 
+TEST_CASE("MirrorSource: two connects at once share a helper that opens late") {
+  const TempFolder folder;
+  writeLab(folder, SHARED);
+  FakeHelpers helpers;
+  helpers.opens = false;
+  PluginHost host({folder.path()});
+  host.setProcessHelpers(&helpers);
+  host.setAdbSource("lab/far");
+  host.setMirrorSource("lab/far");
+  ticks(host);
+  REQUIRE(helpers.streams.size() == 1U);
+  CHECK_FALSE(host.mirrorFault().has_value());  // it waits
+  helpers.streams[0]->open();
+  // In the same tick: no frame may come after it.
+  host.tick();
+  CHECK(helpers.streams.size() == 1U);
+  CHECK(helpers.adb == helpers.streams[0].get());
+  CHECK(helpers.mirrors == helpers.streams[0].get());
+}
+
+TEST_CASE("MirrorSource: a picked mirror takes its ADB source with it") {
+  const TempFolder folder;
+  writeLab(folder, SHARED, ", adbSource = \"far\"");
+  FakeHelpers helpers;
+  PluginHost host({folder.path()});
+  host.setProcessHelpers(&helpers);
+  CHECK(host.sources(HELPER_SOURCE_MIRROR).at(0).adbSource == "lab/far");
+  // A saved one does not.
+  host.setMirrorSource("lab/far");
+  CHECK(host.adbSource() == ConnectionSettings::LOCAL);
+  // A pick does.
+  host.setAdbSourceOfMirror();
+  CHECK(host.adbSource() == "lab/far");
+  ticks(host);
+  CHECK(helpers.streams.size() == 1U);
+  CHECK(helpers.adb != nullptr);
+  CHECK(helpers.adb == helpers.mirrors);
+  // The user has the last word, and the built-in mirror leaves ADB as it is.
+  host.setAdbSource(ConnectionSettings::LOCAL);
+  ticks(host);
+  CHECK(host.adbSource() == ConnectionSettings::LOCAL);
+  CHECK(helpers.mirrors != nullptr);
+  host.setAdbSource("lab/far");
+  host.setMirrorSource("");
+  host.setAdbSourceOfMirror();
+  CHECK(host.adbSource() == "lab/far");
+}
+
+TEST_CASE("MirrorSource: an ADB source that the plugin does not have") {
+  const TempFolder folder;
+  writeLab(folder, SHARED, ", adbSource = \"near\"");
+  const PluginHost host({folder.path()});
+  const auto error = host.plugins().front()->error();
+  REQUIRE(error.has_value());
+  CHECK(logOf(host).contains("the plugin has no ADB source \"near\""));
+  CHECK(host.sources(HELPER_SOURCE_MIRROR).empty());
+}
+
 TEST_CASE("MirrorSource: a helper that ended cannot be given again") {
   const TempFolder folder;
   writeLab(folder,
@@ -183,6 +246,7 @@ TEST_CASE("MirrorSource: the remote-backend example registers its source") {
   const auto sources = host.sources(HELPER_SOURCE_MIRROR);
   REQUIRE(sources.size() == 1U);
   CHECK(sources[0].value == "remote-backend/backend");
+  CHECK(sources[0].adbSource == "remote-backend/backend");
 }
 
 }  // namespace iv::plugin

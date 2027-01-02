@@ -39,7 +39,7 @@ plugin.registerAdbSource{
 - When the plugin reloads or stops, the helper ends.
 - A plugin that fails in `connect` stays on. The user can pick the source again.
 - `plugin.registerAdbSource` is `nil` on the web.
-- A plugin can return the same helper for a [mirror source](../shared-mirror/DESIGN.md#31-lua). The helper then ends when no source uses it.
+- A plugin can return the same helper for a [mirror source](../shared-mirror/DESIGN.md#31-lua). The helper then ends when no source uses it. The app runs one `connect` of a plugin at a time, so the second can find the helper of the first.
 
 ## 3. The protocol
 

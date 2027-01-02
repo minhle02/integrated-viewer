@@ -483,6 +483,7 @@ function plugin.registerAdbSource(spec) end
 ---@field id string Unique among the mirror sources of the plugin; the rules of an option key.
 ---@field title string The choice of "Mirror source" on the Settings page.
 ---@field connect fun(): IvHelper?, string?, string? A task. Returns a helper of helper.spawnProcess, which the app then owns.
+---@field adbSource? string The id of an ADB source of this plugin. When the user picks this mirror, the app picks that ADB source too. The user can change it after that. Not given: the ADB source stays
 
 ---Desktop only: nil on the web. In the load phase only. A mirror that a
 ---backend shares between its viewers, served by a helper over its input and

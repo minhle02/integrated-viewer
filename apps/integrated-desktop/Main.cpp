@@ -602,6 +602,7 @@ int32_t run(const Options& i_options) {
       mirror->runtime().step();
     }
     setMirrorSource();
+    plugins.host().setAdbSourceOfMirror();
     for (DesktopMirror* const mirror : {&first, &second}) {
       mirror->runtime().dispatch(scrcpy::DisplaysAsked{});
     }

@@ -28,7 +28,8 @@ constexpr std::array<SourceText, HELPER_SOURCE_MAX> TEXTS{
 
 #if !defined(__EMSCRIPTEN__)
 
-// plugin.registerAdbSource{ id, title, connect }, and registerMirrorSource.
+// plugin.registerAdbSource{ id, title, connect }, and registerMirrorSource,
+// which also takes adbSource.
 template <HelperSource KIND>
 int registerSource(lua_State* const o_lua) {
   constexpr const char* CALL = TEXTS.at(KIND).call;
@@ -40,8 +41,14 @@ int registerSource(lua_State* const o_lua) {
     fail(std::format("{} needs a table", CALL));
   }
   lua_settop(o_lua, 1);
-  allowOnly(o_lua, 1, {"id", "title", "connect"}, CALL);
   HelperSourceSpec spec;
+  if constexpr (KIND == HELPER_SOURCE_MIRROR) {
+    allowOnly(o_lua, 1, {"id", "title", "connect", "adbSource"}, CALL);
+    // Whether the plugin has it is known when it has loaded.
+    spec.adbSource = stringField(o_lua, 1, "adbSource", CALL).value_or("");
+  } else {
+    allowOnly(o_lua, 1, {"id", "title", "connect"}, CALL);
+  }
   spec.id = stringField(o_lua, 1, "id", CALL).value_or("");
   if (!options::OptionRules::isKey(spec.id)) {
     fail(std::format("{}: \"{}\" is not a good id", CALL, spec.id));

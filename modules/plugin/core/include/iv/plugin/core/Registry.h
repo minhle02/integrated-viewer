@@ -34,6 +34,9 @@ enum HelperSource : uint8_t {
 struct HelperSourceSpec {
   std::string id;     // unique in the plugin
   std::string title;  // the choice on the settings page
+  // Of a mirror source: the id of the ADB source of the plugin that the app
+  // picks with it. Empty: none.
+  std::string adbSource;
 };
 
 // The section of the plugin in the tab Plugins of the Logcat page, from

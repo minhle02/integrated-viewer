@@ -37,7 +37,7 @@ WebRTC is direct only if the network lets UDP pass between the viewer and the ba
 - Its choices are **Built-in scrcpy**, and each shared mirror that the site (web) or a plugin (desktop) offers, by its title.
 - **Built-in scrcpy** is the default. A site can make its shared mirror the default, so that a new user does not start one more scrcpy on the device. The choice of the user always wins.
 - The option shows only if there is a shared mirror to choose.
-- It does not depend on the option **ADB source**. The user can pick each one alone.
+- It does not depend on the option **ADB source**. The user can pick each one alone. A plugin that gives both can ask that its ADB source is picked together with its mirror. The user can change the ADB source after that.
 - A saved choice that nothing offers now stays in the list, marked as missing.
 - Only the user changes it. The choice applies to all mirrors of the window, and the app keeps it between runs.
 - A change stops the mirrors that run. The user starts them again.

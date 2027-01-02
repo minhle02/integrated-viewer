@@ -24,6 +24,9 @@ struct HelperSourceChoice {
   std::string
       value;  // "plugin/id", as setAdbSource and setMirrorSource take it
   std::string title;
+  // Of a mirror source: the ADB source that goes with it, as setAdbSource takes
+  // it. Empty: none.
+  std::string adbSource;
 };
 
 // What the app's ADB connections reach now.
@@ -133,6 +136,10 @@ class PluginHost {
   // helper. The caller keeps the choice. The helper of the source before ends,
   // unless it serves ADB too, and connect of the new one runs at the next tick.
   void setMirrorSource(std::string_view i_source);
+  // The user picked the mirror source that is set: the ADB source that goes
+  // with it is set too, if it has one. Not for a source that was saved, so that
+  // the user can pick another ADB source after it.
+  void setAdbSourceOfMirror();
   // Why a mirror cannot come from the source that is set, for people. Nothing
   // while its helper runs, and while connect may still give one.
   std::optional<std::string> mirrorFault() const;

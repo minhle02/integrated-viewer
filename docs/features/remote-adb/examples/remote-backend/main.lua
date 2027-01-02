@@ -49,4 +49,7 @@ local function connect()
 end
 
 plugin.registerAdbSource{ id = "backend", title = "Remote backend", connect = connect }
-plugin.registerMirrorSource{ id = "backend", title = "Remote backend", connect = connect }
+-- The devices of the mirror are those of the backend, so the ADB source goes with it.
+plugin.registerMirrorSource{
+  id = "backend", title = "Remote backend", connect = connect, adbSource = "backend",
+}

@@ -456,6 +456,19 @@ struct LuaPlugin::Impl {
       return;
     }
     context.loading = false;
+    const auto& sources = context.registry.helperSources;
+    for (const HelperSourceSpec& mirror : sources.at(HELPER_SOURCE_MIRROR)) {
+      const auto& adb = sources.at(HELPER_SOURCE_ADB);
+      if (!mirror.adbSource.empty() &&
+          std::ranges::find(adb, mirror.adbSource, &HelperSourceSpec::id) ==
+              adb.end()) {
+        fail(std::format("registerMirrorSource: the plugin has no ADB source "
+                         "\"{}\"",
+                         mirror.adbSource),
+             base::ERROR_CODE_INVALID_ARGUMENT);
+        return;
+      }
+    }
     const size_t count = context.registry.options.size();
     context.log.add(
         PLUGIN_LOG_LEVEL_INFO,

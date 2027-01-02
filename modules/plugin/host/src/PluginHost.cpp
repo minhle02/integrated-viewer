@@ -204,8 +204,11 @@ std::vector<HelperSourceChoice> PluginHost::sources(
     }
     for (const HelperSourceSpec& spec :
          plugin->registry().helperSources.at(i_kind)) {
-      sources.push_back({.value = plugin->manifest().name + "/" + spec.id,
-                         .title = spec.title});
+      const std::string prefix = plugin->manifest().name + "/";
+      sources.push_back(
+          {.value = prefix + spec.id,
+           .title = spec.title,
+           .adbSource = spec.adbSource.empty() ? "" : prefix + spec.adbSource});
     }
   }
   return sources;
@@ -241,6 +244,16 @@ void PluginHost::setMirrorSource(const std::string_view i_source) {
     m_helpers.processes->dropMirrors();
   }
   changeSource(HELPER_SOURCE_MIRROR, i_source);
+}
+
+void PluginHost::setAdbSourceOfMirror() {
+  const auto offered = sources(HELPER_SOURCE_MIRROR);
+  const auto mirror =
+      std::ranges::find(offered, m_sources.at(HELPER_SOURCE_MIRROR).value,
+                        &HelperSourceChoice::value);
+  if (mirror != offered.end() && !mirror->adbSource.empty()) {
+    setAdbSource(mirror->adbSource);
+  }
 }
 
 bool PluginHost::isSourceLost(const HelperSource i_kind) const {
@@ -291,7 +304,10 @@ void PluginHost::startSources() {
     const auto kind = static_cast<HelperSource>(each);
     Source& source = m_sources.at(kind);
     LuaPlugin* const plugin = source.started ? nullptr : sourcePlugin(kind);
-    if (plugin != nullptr) {
+    // One connect of a plugin at a time. The second one can then give the
+    // helper of the first, which does not run before.
+    if (plugin != nullptr && !plugin->connectsSource(HELPER_SOURCE_ADB) &&
+        !plugin->connectsSource(HELPER_SOURCE_MIRROR)) {
       source.started = true;
       plugin->connectSource(
           kind,
@@ -677,6 +693,9 @@ void PluginHost::tick() {
   for (size_t step = 0U; step < count; ++step) {
     m_plugins[(turn + step) % count]->tick(budgetEnd);
   }
+  // A connect that ended now lets the next one of its plugin start. Not at the
+  // next tick, as no frame has to come.
+  startSources();
 }
 
 std::optional<std::chrono::milliseconds> PluginHost::nextWake() const {

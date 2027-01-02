@@ -18,7 +18,7 @@ The app reaches a mirror only through the interface [`Mirror`](../../../modules/
 - One scrcpy for each display, whatever the number of viewers.
 - Each kind of data has its own place. Video does not go through a data channel.
 - One link for each viewer.
-- A mirror source and an ADB source do not know each other.
+- A mirror source works without an ADB source. A plugin can connect its two, but the user has the last word.
 - The app sends the meaning of an input, never the bytes of scrcpy. So the backend can use its own version of scrcpy.
 - The app knows no network. The integrator limits, signs in and connects again.
 - The app never changes the mirror source by itself.
@@ -32,7 +32,7 @@ The app reaches a mirror only through the interface [`Mirror`](../../../modules/
 | Why does the input have its own data channel? | It does not wait in the queue of PacketMux | It still shares the limit of speed of the data channels. So the limit on ADB helps the input too |
 | Why does the browser decode, and not our `VideoDecoder`? | A media track gives pictures, not packets | The browser also orders the packets, asks for lost ones and keeps the delay low |
 | Why does the web use `host.js`, and not Lua? | Only the page can have an `RTCPeerConnection`, and `host.js` already has the one that carries ADB | A Worker cannot make one, and Lua cannot hold a media track |
-| Does a mirror source need an ADB source? | No. It needs only the serial of the device | A plugin can offer only a mirror, and the mirror also works with the local ADB source |
+| Does a mirror source need an ADB source? | No, but it can name one with `adbSource`. It needs only the serial of the device | A plugin can offer only a mirror, and the mirror also works with the local ADB source |
 | How do ADB and the mirror share one link on desktop? | The plugin returns the same helper for both sources | How to connect is the choice of the plugin. The app needs no option for it |
 | Why FlatBuffers on desktop, and plain objects on the web? | The app and a helper are two programs, and a pipe carries only bytes. The app and `host.js` are in one page, so a call can pass an object | On the web, FlatBuffers would pack each input only to unpack it in the same page, and each site would need the library. A media track cannot become bytes, so the calls would stay |
 | Why do the messages of a mirror have a schema of their own, and are not in `tunnel.fbs`? | The tunnel belongs to `modules/platform`, which must not know touches, displays and video | The tunnel carries the messages as bytes. A later feature with a helper brings its own schema, and the tunnel does not change. The cost: a helper needs the code of two schemas, and each message has one more wrapping |
@@ -138,6 +138,7 @@ plugin.registerMirrorSource{
   connect = function()     -- runs as a task, and can wait
     return helper.spawnProcess("bin/lab-mirror", {})
   end,
+  adbSource = "lab",       -- optional: an ADB source of this plugin
 }
 ```
 
@@ -162,6 +163,15 @@ end
 plugin.registerAdbSource{ id = "lab", title = "Lab", connect = connect }
 plugin.registerMirrorSource{ id = "lab", title = "Lab", connect = connect }
 ```
+
+- The app runs one `connect` of a plugin at a time. The second one starts when the first one ended, so it can find the helper of the first. This is also so at the start of the app.
+
+**`adbSource`.** The mirror needs the serial of a device, and the list of devices comes from ADB. If the devices of the backend are not on this machine, the user also needs its ADB. With `adbSource`, one pick is enough:
+
+- When the user picks the mirror source, the app also picks the ADB source of this id, and keeps it. This ends each open ADB connection.
+- It occurs only at the pick. At the next start, the app uses what it kept. So the user can pick another ADB source after it.
+- When the user goes back to **Built-in scrcpy**, the ADB source stays.
+- It names an ADB source of the same plugin. If there is none with this id, the plugin does not load. So a plugin cannot pick a source of another plugin.
 
 ### 3.2 The protocol
 
@@ -386,7 +396,7 @@ On the same link, video at 20 Mbit/s over a data channel fell to between 14 and 
 | `SharedMirrorUpdate` with a fake reactor | Start, displays, size, input, limits of time, the end of the helper |
 | `TunnelReactor` | A helper for mirrors only, for both, and one for each. Mirror messages between ADB messages, a member that is not known |
 | The shared sample inputs: one file with each kind of input, which the desktop test and the web test read | `MirrorInput` and `IvInput` have the same fields and values |
-| Lua and host | Registration, `connect`, a missing source, reload. One helper for both sources: a change of the ADB source keeps the mirror |
+| Lua and host | Registration, `connect`, a missing source, reload. One helper for both sources: a change of the ADB source keeps the mirror, and two connects at once start one helper. `adbSource`: a pick sets the ADB source, a saved source does not, and a wrong id stops the load |
 | `BrowserSharedMirror` with a fake host | Each event and each input, `close`, an `open` that throws |
 | `MirrorHost` with a fake connection | The tracks, the messages, a lost connection, a session without WebRTC |
 | The backend: `MirrorPeer` with `aiortc` as the viewer, and a fake scrcpy | One scrcpy for two viewers, two displays, the next mirror on the same track, a viewer that goes away. It reads the same sample inputs |

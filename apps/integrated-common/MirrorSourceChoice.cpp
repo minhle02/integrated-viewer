@@ -88,15 +88,20 @@ options::OptionEntry MirrorSourceChoice::entry() {
     choices.push_back(
         {.value = std::string(value()), .label = name + " (missing)"});
   }
+  std::string description =
+      "Built-in starts a scrcpy of your own on the device. A shared mirror is "
+      "one scrcpy for all its users. A switch stops the mirrors.";
+  if (m_plugins) {
+    description +=
+        " The mirror of a plugin can also change the ADB source, which ends "
+        "each open connection.";
+  }
   choices.insert(choices.begin(),
                  {.value = std::string(BUILT_IN), .label = "Built-in scrcpy"});
   return {
       .spec = {.key = std::string(KEY),
                .title = "Mirror source",
-               .description =
-                   "Built-in starts a scrcpy of your own on the device. A "
-                   "shared mirror is one scrcpy for all its users. A switch "
-                   "stops the mirrors.",
+               .description = std::move(description),
                .kind = options::OPTION_KIND_CHOICE,
                .fallback = std::string(fallback()),
                .min = std::nullopt,
